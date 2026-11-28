@@ -77,9 +77,20 @@ internal static class NamedWorkspaces
             }
             finally { File.Delete(temporary); }
         }
-        var stored = new WorkspaceIdentity(workspace.Family, File.ReadAllText(marker));
+        var stored = new WorkspaceIdentity(workspace.Family, ReadMarker(marker));
         if (stored.Instance != workspace.Instance) throw new InvalidDataException("The saved workspace name does not match its folder.");
         return stored;
+    }
+
+    // Just after the marker appears, a concurrent launch or a virus scanner can hold it open for a
+    // moment, and reading it then fails with a sharing violation.
+    private static string ReadMarker(string marker)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try { return File.ReadAllText(marker); }
+            catch (IOException) when (attempt < 20) { Thread.Sleep(25); }
+        }
     }
 
     internal static IEnumerable<string> SavedNames()
