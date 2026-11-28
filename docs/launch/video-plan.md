@@ -48,7 +48,7 @@ The demo copy shares your agent sign-ins and your PC, so a few things can still 
 | Codex's tool output | Paths under `C:\Users\<you>` | Don't hold on a Codex tab while it runs commands; show its card in the tree instead |
 | A Kimi Code primary | Its status line shows the primary's folder, under `C:\Users\<you>`, and it lists your MCP servers as they start | Show a Kimi Code primary's card, not its terminal. Claude Code and Codex write that folder as `~\AppData\…` |
 | The session panel | Every Claude Code session on the PC, by name | Keep it closed, or record on a clean Windows account |
-| The session history window | Every agent's sessions from the past week | Same |
+| The History tab | Every agent's sessions from the past week, below the closed ones | Same |
 | The primary's answer to "what's everyone working on?" | Claude Code sessions outside Agmen, by name and folder, since `list_sessions` covers them | Ask about "your children" on camera, or record on a clean Windows account |
 | The window title | `Agmen (Agmen-demo)` | Record the client area, or leave it |
 | Tray notifications | Demo session names only | Fine to show |

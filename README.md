@@ -125,7 +125,7 @@ Agmen 0.2.2 was last run with Claude Code 2.1.331 as the primary, and Codex 0.17
 
 - **Agmen knows who is calling.** It identifies the calling tab from the tool server's process tree and checks the live family relationship before routing a message.
 - **Reports come back on their own.** When a child finishes a turn its parent started, Agmen tells the parent, with the start of the child's reply. A child that already reported with `message_parent` gets no second note.
-- **Closing a session closes everything under it.** Agmen asks first. The conversations stay saved, so you can reopen them from the session history, as a subtree.
+- **Closing a session closes everything under it.** Agmen asks first. The conversations stay saved, so you can reopen them from **History**, the whole tree at once.
 - **Limits keep a tree from running away.** Children nest at most 4 levels below a top-level session. A session has at most 12 running children, starts at most 12 an hour, and holds at most 10 undelivered messages.
 
 ### Continue or fork a conversation
@@ -184,7 +184,7 @@ Each agent's primary gets the same instructions, in the file that agent reads fr
 - **Everything comes back.** On the next start, Agmen reopens each tab and resumes its conversation, with the tree, colors, summaries and per-session models as they were. With the sign-in shortcut, that covers a reboot.
 - **Never open twice.** A Claude Code conversation that's open in another window isn't resumed a second time.
 - **Closing the window only hides it.** Your sessions keep running. **Exit** in the tray menu stops them, and they resume on the next start.
-- **Session history.** **Ctrl+Shift+H** lists the sessions you closed in Agmen, with their place in the tree, and every agent's sessions from the past week, including ones started elsewhere. Reopen one, or a whole subtree that closed together.
+- **History.** The **History** tab at the top of the sidebar, or **Ctrl+Shift+H**, shows the sessions you closed in place of the terminal. Each sits in its tree, under the session it was under, with its folder, summary and when it closed. **Reopen** continues one conversation. **Reopen with the N under it** brings a session back with everything under it, each in its old place, then shows it, ready to type into. Sessions closed from under a session that's still open are listed under that session, with **Reopen all** to put them back. A closed primary comes back as the primary, with its children under it. Below the trees are every agent's other sessions from the past week, including ones started outside Agmen. **Forget** removes a session from the list; the agent keeps its conversation. **Esc** goes back to your session.
 - **Inherited history follows its tab.** Workspace restore and reopening a saved Agmen session reconnect the tab to its handoff. Sibling access follows its current place in the restored tree.
 - **Restart a session.** **↻ Restart** or **Ctrl+Shift+R** stops an agent and starts it again on the same conversation, for a stuck session or one that should pick up new settings. For an ended session, the same button resumes it.
 
@@ -236,7 +236,7 @@ Your existing installed workspace is **Default**, and its files stay in `%APPDAT
 3. **New session.** **+ New session ▾** picks an agent, then a folder. **Ctrl+Shift+T** starts the agent you picked last.
 4. **Cards are the tabs.** Click a card to show its terminal. Right-click it to color-code it, restart it, start a child under it, move it in the tree, or open its folder.
 5. **Primary.** **★** starts it, or brings it forward. Right-click **★** to choose the agent that runs it. Ask it "what's everyone working on?" or "tell cart-fix to rebase on main".
-6. **Reopen.** **↻** opens the session history, recent Claude Code sessions, or your saved session set.
+6. **History.** The **History** tab lists the sessions you closed, as trees, to reopen with everything that was under them. **↻** also opens recent Claude Code sessions, or your saved session set.
 
 In a terminal, Ctrl+V pastes text without sending its line breaks, an image on the clipboard goes straight to Claude, Shift+Enter adds a line, and Shift+drag selects text to copy.
 
@@ -265,7 +265,7 @@ Without Connect, a Kimi Code or Antigravity tab still runs, but its session can'
 | Ctrl+Tab / Ctrl+Shift+Tab | workspace | Next or previous tab |
 | Ctrl+Shift+T | workspace | New session in a folder, with the agent you picked last |
 | Ctrl+Shift+R | workspace | Restart the session, or resume it if it ended |
-| Ctrl+Shift+H | workspace | Session history |
+| Ctrl+Shift+H | workspace | Show the History tab, or go back from it |
 | Ctrl+Shift+1 / 2 / 3 / 4 | workspace | Color-code the tab: bug, planning, execution, ready |
 | Ctrl+Shift+0 | workspace | Clear the tab's color |
 | Ctrl+V | terminal | Paste text, or let Claude paste a clipboard image |
@@ -284,7 +284,7 @@ The following paths are relative to the workspace's data folder.
 | The primary's built-in instructions | `primary\CLAUDE.md` for Claude Code, `primary\AGENTS.md` for the other agents | Agmen rewrites them each time the primary starts. Delete a file's first line to take it over |
 | Notifications | `workspace.json` | **Notify me when a session needs me** in the tray menu |
 | Tabs, tree, colors, summaries, window position | `workspace.json` | Saved as you work |
-| Sessions you closed | `history.json` | **Session history** |
+| Sessions you closed | `history.json` | **History** |
 | Saved conversation handoffs | `conversation-history\` | Created when you fork with context or continue with another agent |
 | The log | `agmen.log` | Read it when something goes wrong |
 

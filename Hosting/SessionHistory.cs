@@ -7,10 +7,11 @@ namespace Agmen.Hosting;
 /// <summary>
 /// A session whose Agmen tab was closed, kept so it can be reopened: where it ran, its
 /// conversation, and where it sat in the tree. <paramref name="Agent"/> is the agent's id.
+/// <paramref name="Primary"/> marks the primary session, which comes back as the primary.
 /// </summary>
 public sealed record HistoryEntry(Guid TabId, string Agent, string Cwd, string SessionId, string Title, DateTimeOffset ClosedAt,
                                   Guid? ParentId = null, string? ParentTitle = null, string? Category = null, string? Note = null,
-                                  Guid? HandoffId = null);
+                                  Guid? HandoffId = null, bool Primary = false);
 
 /// <summary>
 /// Agmen's own record of the sessions it hosted, newest first, in history.json. A tab goes in
@@ -22,6 +23,9 @@ public static class SessionHistory
     private static readonly object Gate = new();
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     private static string FilePath => AppPaths.PathOf("history.json");
+
+    /// <summary>Sessions went into the history or out of it.</summary>
+    public static event Action? Changed;
 
     public static List<HistoryEntry> Load()
     {
@@ -48,39 +52,21 @@ public static class SessionHistory
             list.InsertRange(0, closed);
             Save(list.Take(Limit).ToList());
         }
+        Changed?.Invoke();
     }
 
     /// <summary>Drop entries, such as sessions that are open in a tab again.</summary>
     public static void Forget(IReadOnlyCollection<HistoryEntry> entries)
     {
         if (entries.Count == 0) return;
+        bool removed;
         lock (Gate)
         {
             var list = Load();
-            if (list.RemoveAll(old => entries.Any(e => Same(old, e))) > 0) Save(list);
+            removed = list.RemoveAll(old => entries.Any(e => Same(old, e))) > 0;
+            if (removed) Save(list);
         }
-    }
-
-    /// <summary>
-    /// The sessions that closed together with this one because they were under it, parents
-    /// before their children.
-    /// </summary>
-    public static List<HistoryEntry> ClosedUnder(HistoryEntry parent, IReadOnlyList<HistoryEntry> all)
-    {
-        var below = new List<HistoryEntry>();
-        var seen = new HashSet<Guid> { parent.TabId };
-        void Collect(HistoryEntry above)
-        {
-            foreach (var child in all.Where(e => e.ParentId == above.TabId
-                                                 && (e.ClosedAt - above.ClosedAt).Duration() < TimeSpan.FromSeconds(10)))
-            {
-                if (!seen.Add(child.TabId)) continue;   // a damaged file can't send this round in circles
-                below.Add(child);
-                Collect(child);
-            }
-        }
-        Collect(parent);
-        return below;
+        if (removed) Changed?.Invoke();
     }
 
     private static bool Same(HistoryEntry a, HistoryEntry b) =>

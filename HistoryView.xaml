@@ -1,0 +1,161 @@
+<UserControl x:Class="Agmen.HistoryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="#FF101016" PreviewKeyDown="OnPreviewKeyDown">
+
+    <UserControl.Resources>
+        <!-- A row's buttons stand out from the card; the tree's button is tinted, Forget is quiet -->
+        <Style x:Key="RowButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+            <Setter Property="Background" Value="#FF363645"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Margin" Value="8,0,0,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"
+                                BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FF8E8EA8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TreeButton" TargetType="Button" BasedOn="{StaticResource RowButton}">
+            <Setter Property="Background" Value="#FF453B66"/>
+        </Style>
+        <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource RowButton}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel Margin="22,16,22,12">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="18,0,0,0">
+                <TextBlock Text="Find" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="12"
+                           Foreground="{StaticResource TextSecondary}"/>
+                <TextBox x:Name="Search" Width="240" TextChanged="OnSearchChanged" Padding="6,4" FontSize="12.5"
+                         Background="#FF15151C" Foreground="{StaticResource TextPrimary}" BorderBrush="#FF2A2A36"
+                         CaretBrush="{StaticResource TextPrimary}"
+                         ToolTip="Filter by title, folder, agent or note. A tree shows whole when one of its sessions matches."/>
+            </StackPanel>
+            <TextBlock x:Name="Description" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
+                       Foreground="{StaticResource TextSecondary}"/>
+        </DockPanel>
+
+        <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="0,10,0,0" FontSize="11.5" TextWrapping="Wrap"
+                   Foreground="{StaticResource TextSecondary}"/>
+
+        <Grid>
+            <ListBox x:Name="Rows" Background="Transparent" BorderThickness="0"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"
+                     MouseDoubleClick="OnRowDoubleClick" KeyDown="OnRowsKeyDown">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Margin" Value="{Binding RowMargin}"/>
+                        <Setter Property="Focusable" Value="{Binding Selectable}"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <!-- The selected session, which Enter reopens, has an outline -->
+                                    <Border x:Name="Outline" BorderThickness="1" BorderBrush="Transparent" CornerRadius="9">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Outline" Property="BorderBrush" Value="#FF8E8EA8"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid>
+                            <!-- A section heading -->
+                            <StackPanel Visibility="{Binding SectionVisibility}" Margin="2,0,0,0">
+                                <TextBlock Text="{Binding Title}" FontSize="10.5" FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                                <TextBlock Text="{Binding Detail}" FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap"
+                                           Foreground="#FF77778A" Visibility="{Binding DetailVisibility}"/>
+                            </StackPanel>
+
+                            <!-- A closed session, a session found in an agent's records, or an open session
+                                 that closed sessions can go back under -->
+                            <Border Visibility="{Binding CardVisibility}" CornerRadius="8" Padding="12,8"
+                                    ToolTip="{Binding Tooltip}">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{StaticResource CardBg}"/>
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Setter Property="BorderThickness" Value="1"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsOpenParent}" Value="True">
+                                                <Setter Property="Background" Value="#FF17171F"/>
+                                                <Setter Property="BorderBrush" Value="#FF34344A"/>
+                                            </DataTrigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource CardBgHover}"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                                                Margin="12,0,0,0">
+                                        <Button Content="Go to" Style="{StaticResource RowButton}"
+                                                Visibility="{Binding GoToVisibility}" Click="OnGoTo"
+                                                ToolTip="Show this open session"/>
+                                        <Button Content="Reopen" Style="{StaticResource RowButton}"
+                                                Visibility="{Binding ReopenVisibility}" Click="OnReopen"
+                                                ToolTip="{Binding ReopenTooltip}"/>
+                                        <Button Content="{Binding TreeText}" Style="{StaticResource TreeButton}"
+                                                Visibility="{Binding TreeVisibility}" Click="OnReopenTree"
+                                                ToolTip="{Binding TreeTooltip}"/>
+                                        <Button Content="Forget" Style="{StaticResource QuietButton}"
+                                                Visibility="{Binding ForgetVisibility}" Click="OnForget"
+                                                ToolTip="{Binding ForgetTooltip}"/>
+                                    </StackPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="&#x21B3;" Margin="0,0,6,0" FontSize="12"
+                                               VerticalAlignment="Top" Foreground="{StaticResource TextSecondary}"
+                                               Visibility="{Binding ChildMarkVisibility}"/>
+                                    <Border DockPanel.Dock="Left" Background="{Binding AgentBrush}" CornerRadius="3"
+                                            Padding="5,0,5,1" Margin="0,2,10,0" VerticalAlignment="Top"
+                                            Visibility="{Binding BadgeVisibility}">
+                                        <TextBlock Text="{Binding AgentLabel}" FontSize="10" FontWeight="SemiBold" Foreground="#FF15151C"/>
+                                    </Border>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" Foreground="{Binding TitleBrush}"/>
+                                        <TextBlock Text="{Binding Detail}" FontSize="11.5" Margin="0,3,0,0"
+                                                   TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextSecondary}"/>
+                                        <TextBlock Text="{Binding Note}" FontSize="11.5" Margin="0,3,0,0" FontStyle="Italic"
+                                                   TextTrimming="CharacterEllipsis" Foreground="#FFB7B7C9"
+                                                   Visibility="{Binding NoteVisibility}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                       MaxWidth="460" FontSize="12.5" TextWrapping="Wrap" Visibility="Collapsed"
+                       Foreground="{StaticResource TextSecondary}"/>
+        </Grid>
+    </DockPanel>
+</UserControl>

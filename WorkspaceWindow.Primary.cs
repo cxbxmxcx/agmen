@@ -63,21 +63,7 @@ public partial class WorkspaceWindow
 
         var agent = asAgent ?? PrimaryAgent;
         var name = AgentProfiles.DisplayName(agent);
-        if (!AgentProfiles.IsInstalled(agent))
-        {
-            Notice($"{name} isn't installed, so it can't run as the primary.");
-            return;
-        }
-        // Kimi Code and Antigravity get Agmen's tools only through Connect, and a primary without them can do nothing.
-        if (AgentConnect.Connectable.Contains(agent) && AgentConnect.StateOf(agent) != AgentConnect.State.Connected)
-        {
-            RunConnect($"{name} isn't connected to this copy of Agmen yet. The primary works through Agmen's tools, so connect {name} first.");
-            if (AgentConnect.StateOf(agent) != AgentConnect.State.Connected)
-            {
-                Notice($"{name} isn't connected, so it can't run as the primary.");
-                return;
-            }
-        }
+        if (!PrimaryCanRun(agent)) return;
 
         // Reopening a closed primary can resume that agent's last native conversation.
         var previous = SavedPrimarySession(agent) is { } id && CanResume(agent, id) ? id : null;
@@ -90,7 +76,12 @@ public partial class WorkspaceWindow
             : null;
         if (question is not null && !Confirm(question, "Primary session")) return;
 
-        var tab = NewPrimaryTab(agent, previous, Guid.NewGuid());
+        // The same conversation keeps its place at the top of the tree, so History can put the
+        // sessions that closed with it back under it.
+        var closed = previous is null && inherited is null ? null
+            : SessionHistory.Load().FirstOrDefault(e => e.Primary && e.Agent == AgentProfiles.Id(agent)
+                && (previous is not null ? Same(e.SessionId, previous) : e.HandoffId == inherited));
+        var tab = NewPrimaryTab(agent, previous, closed is not null && _tabs.All(t => t.Id != closed.TabId) ? closed.TabId : Guid.NewGuid());
         tab.HandoffId = inherited;
         if (previous is null) tab.InitialPrompt = inherited.HasValue ? HandoffPrompt() : PrimarySetup.FirstStartPrompt(agent, 0);
         _tabs.Insert(0, tab);
@@ -99,7 +90,32 @@ public partial class WorkspaceWindow
         Select(tab);
         StartTab(tab);
         ShowWorkspace();
+        if (closed is not null) SessionHistory.Forget([closed]);
         Log.Write(previous is null ? $"primary: started as {name}" : $"primary: resuming {name} conversation {previous}");
+    }
+
+    /// <summary>
+    /// Whether the agent can run the primary: it is installed and, for Kimi Code and Antigravity,
+    /// connected, which this offers first. A primary without Agmen's tools can do nothing.
+    /// </summary>
+    private bool PrimaryCanRun(AgentKind agent)
+    {
+        var name = AgentProfiles.DisplayName(agent);
+        if (!AgentProfiles.IsInstalled(agent))
+        {
+            Notice($"{name} isn't installed, so it can't run as the primary.");
+            return false;
+        }
+        if (AgentConnect.Connectable.Contains(agent) && AgentConnect.StateOf(agent) != AgentConnect.State.Connected)
+        {
+            RunConnect($"{name} isn't connected to this copy of Agmen yet. The primary works through Agmen's tools, so connect {name} first.");
+            if (AgentConnect.StateOf(agent) != AgentConnect.State.Connected)
+            {
+                Notice($"{name} isn't connected, so it can't run as the primary.");
+                return false;
+            }
+        }
+        return true;
     }
 
     private static HostedTab NewPrimaryTab(AgentKind agent, string? sessionId, Guid id, string? cwd = null) =>

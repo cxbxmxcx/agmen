@@ -55,6 +55,7 @@ public partial class WorkspaceWindow : Window
         _state = WorkspaceStore.Load();
         ApplyBounds(_state.Bounds);
         InitPrimary();
+        InitHistory();
 
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SaveNow(); };
@@ -247,87 +248,6 @@ public partial class WorkspaceWindow : Window
         string.IsNullOrEmpty(entry.SessionId)
             ? _tabs.FirstOrDefault(t => t.Id == entry.TabId && t.Agent == agent && t.HandoffId == entry.HandoffId)
             : TabFor(agent, entry.SessionId);
-
-    private HistoryWindow? _history;
-
-    /// <summary>The session history: sessions closed here, and every agent's recent ones, to reopen.</summary>
-    public void ShowHistory()
-    {
-        if (_history is { IsVisible: true })
-        {
-            _history.Activate();
-            return;
-        }
-        _history = new HistoryWindow(this);
-        if (IsVisible) _history.Owner = this;
-        _history.Show();
-    }
-
-    /// <summary>
-    /// Reopen sessions from the history, each under its old parent when that is open again, so a
-    /// subtree that closed together comes back as one. A conversation already open is just shown.
-    /// </summary>
-    public void Reopen(HistoryEntry entry, IReadOnlyList<HistoryEntry> below)
-    {
-        var all = below.Prepend(entry).ToList();   // parents before their children
-        foreach (var agent in all.Select(e => AgentProfiles.Parse(e.Agent)).OfType<AgentKind>().Distinct()) OfferConnect(agent);
-        var live = SessionMonitor.LiveSessionIds();
-        var ids = new Dictionary<Guid, Guid>();   // a closed tab's id, and the id of the tab it reopened as
-        var reopened = new List<HistoryEntry>();
-        HostedTab? first = null;
-        foreach (var e in all)
-        {
-            if (AgentProfiles.Parse(e.Agent) is not { } agent) continue;
-            if (TabFor(agent, e) is { } open)
-            {
-                ids[e.TabId] = open.Id;
-                first ??= open;
-                continue;
-            }
-            string? problem = !AgentProfiles.IsInstalled(agent) ? $"{AgentProfiles.DisplayName(agent)} isn't installed"
-                : !Directory.Exists(e.Cwd) ? $"its folder is gone: {e.Cwd}"
-                : agent == AgentKind.Claude && live.Contains(e.SessionId) ? "its conversation is open in another window"
-                : null;
-            if (problem is not null)
-            {
-                Notice($"Can't reopen {e.Title}: {problem}.");
-                continue;
-            }
-            Guid? parent = e.ParentId is not { } p ? null
-                : ids.TryGetValue(p, out var reopenedAs) ? reopenedAs
-                : _tabs.Any(t => t.Id == p) ? p : null;
-            // The old id, unless a tab has it again, so children that closed with it can find it.
-            var nativeId = string.IsNullOrEmpty(e.SessionId) ? null : e.SessionId;
-            var tab = new HostedTab(e.Cwd, nativeId, _tabs.Any(t => t.Id == e.TabId) ? null : e.TabId, e.Title,
-                                    TabCategories.Parse(e.Category), agent: agent)
-                { ParentId = parent, HandoffId = e.HandoffId ?? HandoffForNative(agent, nativeId) };
-            if (nativeId is null && e.HandoffId.HasValue) tab.InitialPrompt = HandoffPrompt();
-            if (e.Note is { Length: > 0 } note) tab.Note = note;
-            ids[e.TabId] = tab.Id;
-            AddTab(tab, select: false);
-            ScheduleStart(tab, reopened.Count);
-            first ??= tab;
-            reopened.Add(e);
-        }
-        SessionHistory.Forget(reopened);
-        if (first is null) return;
-        Select(first);
-        ShowWorkspace();
-    }
-
-    /// <summary>Resume a session found in an agent's own records, in a new top-level tab.</summary>
-    public void Reopen(FoundSession found)
-    {
-        if (TabFor(found.Agent, found.SessionId) is { } open) Select(open);
-        else if (!AgentProfiles.IsInstalled(found.Agent))
-        {
-            Notice($"{AgentProfiles.DisplayName(found.Agent)} isn't installed.");
-            return;
-        }
-        else if (found.Agent == AgentKind.Claude) OpenResume(new[] { new RestoreService.Entry(found.SessionId, found.Cwd, found.Title) });
-        else OpenResumed(found.Agent, found.Cwd, found.SessionId);
-        ShowWorkspace();
-    }
 
     /// <summary>Reopen CLI sessions whose transcripts were active within the window.</summary>
     public int OpenRecent(TimeSpan window)
@@ -676,11 +596,12 @@ public partial class WorkspaceWindow : Window
         if (question is not null && !Confirm(question, tab.IsPrimary ? "Close the primary session" : "Close tab")) return;
         if (tab.IsPrimary) RememberPrimarySession(tab);
 
-        // Closed sessions go into the history with their place in the tree, to be reopened later.
-        var closed = below.Prepend(tab).Where(t => !t.IsPrimary && (t.SessionId is not null || t.HandoffId.HasValue))
+        // Closed sessions go into the history with their place in the tree, to be reopened later:
+        // the primary too, so it can come back with the sessions under it.
+        var closed = below.Prepend(tab).Where(t => t.SessionId is not null || t.HandoffId.HasValue)
             .Select(t => new HistoryEntry(t.Id, AgentProfiles.Id(t.Agent), t.Cwd, t.SessionId ?? "", t.Title, DateTimeOffset.Now,
                                           t.ParentId, ParentOf(t)?.Title, t.HasCategory ? t.Category.ToString() : null,
-                                          t.HasNote ? t.Note : null, t.HandoffId))
+                                          t.HasNote ? t.Note : null, t.HandoffId, t.IsPrimary))
             .ToList();
         int index = _tabs.IndexOf(tab);
         // The deepest sessions go first, so none is left without its parent even for a moment.
@@ -688,8 +609,9 @@ public partial class WorkspaceWindow : Window
         Remove(tab);
         ReorderTree();
         RefreshTree();
+        // Closing a card from the sidebar while History shows leaves History showing.
         var next = _tabs.Skip(Math.Min(index, Math.Max(0, _tabs.Count - 1))).Concat(_tabs.Reverse()).FirstOrDefault(t => !t.HiddenByCollapse);
-        if (next is not null) Select(next);
+        if (next is not null && !_historyShown) Select(next);
         UpdateChrome();
         RequestSave();
         SessionHistory.Record(closed);
@@ -709,6 +631,11 @@ public partial class WorkspaceWindow : Window
     /// <summary>Ctrl+Tab and Ctrl+Shift+Tab step through the cards that are showing, skipping folded ones.</summary>
     private void CycleTab(int direction)
     {
+        if (_historyShown)
+        {
+            HideHistory();
+            return;
+        }
         var visible = _tabs.Where(t => !t.HiddenByCollapse).ToList();
         if (visible.Count == 0) return;
         int current = SelectedTab is { } s ? Math.Max(0, visible.IndexOf(s)) : 0;
@@ -724,6 +651,7 @@ public partial class WorkspaceWindow : Window
     private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var selected = SelectedTab;
+        if (selected is not null && _historyShown) LeaveHistory();
         foreach (var t in _tabs)
             if (t.Terminal is { } ctl) ctl.Visibility = t == selected ? Visibility.Visible : Visibility.Hidden;
         if (selected is not null && IsActive) selected.NeedsAttention = false;
@@ -873,8 +801,20 @@ public partial class WorkspaceWindow : Window
     private void UpdateChrome()
     {
         var tab = SelectedTab;
-        EmptyState.Visibility = _tabs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyState.Visibility = _tabs.Count == 0 && !_historyShown ? Visibility.Visible : Visibility.Collapsed;
         UpdateFooter();
+        UpdateHistoryTab();
+        if (_historyShown)
+        {
+            HeaderTitle.Text = "Session history";
+            HeaderTitle.Foreground = TabCategories.DefaultText;
+            HeaderCategory.Visibility = Visibility.Collapsed;
+            HeaderDetail.Text = "Reopen a session to continue its conversation   ·   Esc or Ctrl+Shift+H goes back";
+            RestartButton.Visibility = CloseTabButton.Visibility = Visibility.Collapsed;
+            UpdateStatusBar(null);
+            return;
+        }
+        CloseTabButton.Visibility = Visibility.Visible;
         CloseTabButton.IsEnabled = tab is not null;
         // One button: Resume for a session that has ended, Restart for one that is running.
         RestartButton.Visibility = tab is { IsEnded: true } or { State: TabState.Running or TabState.Starting }
@@ -973,10 +913,10 @@ public partial class WorkspaceWindow : Window
                 Dispatcher.InvokeAsync(() => RestartOrResume(tab));
                 return;
             }
-            if (vk == VK_H && shift)   // Ctrl+Shift+H shows the session history
+            if (vk == VK_H && shift)   // Ctrl+Shift+H shows the History tab, or goes back from it
             {
                 handled = true;
-                Dispatcher.InvokeAsync(ShowHistory);
+                Dispatcher.InvokeAsync(ToggleHistory);
                 return;
             }
             if (shift && vk >= VK_0 && vk <= VK_4 && tab is not null)   // Ctrl+Shift+1..4 color code, Ctrl+Shift+0 clears
@@ -1076,7 +1016,7 @@ public partial class WorkspaceWindow : Window
     private void OnRecentClick(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = RecentButton, Placement = PlacementMode.Bottom };
-        var history = new MenuItem { Header = "Session history…", InputGestureText = "Ctrl+Shift+H" };
+        var history = new MenuItem { Header = "History", InputGestureText = "Ctrl+Shift+H" };
         history.Click += (_, _) => ShowHistory();
         menu.Items.Add(history);
         menu.Items.Add(new Separator());
@@ -1249,7 +1189,7 @@ public partial class WorkspaceWindow : Window
             RememberPrimarySession(primary);
             _state.PrimaryAgent = AgentProfiles.Id(primary.Agent);
         }
-        _state.Selected = SelectedTab?.Id;
+        _state.Selected = (SelectedTab ?? _beforeHistory)?.Id;
         _state.Bounds = CaptureBounds();
         WorkspaceStore.Save(_state);
     }

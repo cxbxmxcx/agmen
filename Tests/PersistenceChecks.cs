@@ -32,7 +32,8 @@ internal static class PersistenceChecks
         var alternate = closed with { TabId = child.Id, ParentId = id };
         SessionHistory.Record([closed, alternate]);
         var reopened = SessionHistory.Load();
-        if (!reopened.SequenceEqual(new[] { closed, alternate }) || !SessionHistory.ClosedUnder(closed, reopened).SequenceEqual([alternate]))
+        if (!reopened.SequenceEqual(new[] { closed, alternate })
+            || !HistoryTree.Build(reopened, new HashSet<Guid>()).Single().Tops.Single().Subtree().SequenceEqual([closed, alternate]))
             throw new Exception("Closed tabs lost their independent identities before their first native session IDs arrived.");
         SessionHistory.Forget([closed]);
         if (!SessionHistory.Load().SequenceEqual([alternate])) throw new Exception("Reopening one tab removed another handoff.");

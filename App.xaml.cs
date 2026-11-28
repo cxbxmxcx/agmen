@@ -144,7 +144,7 @@ public partial class App : Application
         }
         menu.Items.Add(newSession);
         menu.Items.Add("Primary session", null, (_, _) => _workspace.OpenPrimary());
-        menu.Items.Add("Session history…", null, (_, _) => _workspace.ShowHistory());
+        menu.Items.Add("Session history", null, (_, _) => _workspace.ShowHistory());
         menu.Items.Add("Restart all sessions", null, (_, _) => _workspace.RestartTabs(_workspace.Tabs.ToList()));
         menu.Items.Add("Agent settings…", null, (_, _) => _workspace.ShowAgentSettings());
         menu.Items.Add("Connect agents…", null, (_, _) => _workspace.ShowConnect());
