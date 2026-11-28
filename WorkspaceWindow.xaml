@@ -249,7 +249,8 @@
                                        Foreground="#FF8FBCA8" TextTrimming="CharacterEllipsis"/>
 
                             <TextBlock x:Name="NoteLine" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2"
-                                       Text="{Binding Note}" FontSize="11" Margin="0,3,0,0" FontStyle="Italic"
+                                       local:LinkText.Folder="{Binding Cwd}" local:LinkText.Text="{Binding Note}"
+                                       FontSize="11" Margin="0,3,0,0" FontStyle="Italic"
                                        Foreground="#FFB7B7C9" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
 
                             <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,1">

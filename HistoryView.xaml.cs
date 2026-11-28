@@ -122,6 +122,7 @@ public partial class HistoryView : UserControl
                 IsOpenParent = true,
                 Agent = parent.Agent,
                 Primary = parent.IsPrimary,
+                Folder = parent.Cwd,
                 Title = name,
                 Detail = $"open   ·   {Sessions(all.Count, "closed session")} {(all.Count == 1 ? "was" : "were")} under it",
                 Tooltip = $"{AgentProfiles.DisplayName(parent.Agent)} in {parent.Cwd}",
@@ -149,6 +150,7 @@ public partial class HistoryView : UserControl
             Agent = agent,
             Primary = e.Primary,
             IsClosedSession = true,
+            Folder = e.Cwd,
             Depth = depth,
             Title = title,
             Note = e.Note,
@@ -193,6 +195,7 @@ public partial class HistoryView : UserControl
         return new Row
         {
             Agent = f.Agent,
+            Folder = f.Cwd,
             Title = title,
             Detail = $"{f.Cwd}   ·   active {Ago(f.LastActive)}",
             Tooltip = $"{AgentProfiles.DisplayName(f.Agent)} session {f.SessionId}\n{f.Cwd}",
@@ -277,10 +280,10 @@ public partial class HistoryView : UserControl
 
     private void OnRowDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        // A double-click on one of the row's buttons is that button's business.
+        // A double-click on one of the row's buttons or links is that button's or link's business.
         for (var d = e.OriginalSource as DependencyObject; d is not null;
              d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
-            if (d is Button) return;
+            if (d is Button or System.Windows.Documents.Hyperlink) return;
         if (e.OriginalSource is FrameworkElement { DataContext: Row row }) (row.OnReopen ?? row.OnGoTo)?.Invoke();
     }
 
@@ -354,6 +357,8 @@ public partial class HistoryView : UserControl
         public bool IsClosedSession { get; init; }
         public bool Primary { get; init; }
         public AgentKind? Agent { get; init; }
+        /// <summary>The session's folder, which a relative path in its text is taken from.</summary>
+        public string? Folder { get; init; }
         public int Depth { get; init; }
         public string Title { get; init; } = "";
         public string Detail { get; init; } = "";

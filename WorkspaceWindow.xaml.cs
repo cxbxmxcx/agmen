@@ -56,6 +56,7 @@ public partial class WorkspaceWindow : Window
         ApplyBounds(_state.Bounds);
         InitPrimary();
         InitHistory();
+        InitLinks();
 
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SaveNow(); };
@@ -809,7 +810,7 @@ public partial class WorkspaceWindow : Window
             HeaderTitle.Text = "Session history";
             HeaderTitle.Foreground = TabCategories.DefaultText;
             HeaderCategory.Visibility = Visibility.Collapsed;
-            HeaderDetail.Text = "Reopen a session to continue its conversation   ·   Esc or Ctrl+Shift+H goes back";
+            SetHeaderDetail("Reopen a session to continue its conversation   ·   Esc or Ctrl+Shift+H goes back", null);
             RestartButton.Visibility = CloseTabButton.Visibility = Visibility.Collapsed;
             UpdateStatusBar(null);
             return;
@@ -836,7 +837,7 @@ public partial class WorkspaceWindow : Window
         if (tab is null)
         {
             HeaderTitle.Text = AppPaths.WorkspaceTitle;
-            HeaderDetail.Text = "Ctrl+Shift+T new session   ·   Ctrl+Tab next tab";
+            SetHeaderDetail("Ctrl+Shift+T new session   ·   Ctrl+Tab next tab", null);
         }
         else
         {
@@ -857,7 +858,7 @@ public partial class WorkspaceWindow : Window
             if (tab.HasNote) parts.Add(tab.Note);
             if (tab.Session is { } s && s.UsageText != "no usage yet") parts.Add(s.UsageText);
             if (tab.HasQueued) parts.Add($"{tab.QueuedCount} queued: {tab.HoldReason}");
-            HeaderDetail.Text = string.Join("   ·   ", parts);
+            SetHeaderDetail(string.Join("   ·   ", parts), tab.Cwd);
         }
         UpdateStatusBar(tab);
     }
@@ -887,7 +888,15 @@ public partial class WorkspaceWindow : Window
     /// </summary>
     private void OnThreadFilterMessage(ref MSG msg, ref bool handled)
     {
-        if (handled || msg.message != WM_KEYDOWN || !IsActive) return;
+        if (handled) return;
+        // Ctrl+click on a link in a terminal, and Ctrl held over one.
+        if ((msg.message is WM_LBUTTONDOWN or WM_MOUSEMOVE or WM_KEYUP
+             || msg.message == WM_KEYDOWN && (int)msg.wParam == VK_CONTROL) && OnLinkMessage(msg))
+        {
+            handled = true;
+            return;
+        }
+        if (msg.message != WM_KEYDOWN || !IsActive) return;
         int vk = (int)msg.wParam;
         bool ctrl = Down(VK_CONTROL), shift = Down(VK_SHIFT), alt = Down(VK_MENU);
         var tab = SelectedTab;

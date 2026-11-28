@@ -38,6 +38,7 @@ internal static class Program
             PersistenceChecks.Run();
             HistoryChecks.Run();
             HistoryTreeChecks.Run();
+            LinkChecks.Run();
             WorkspaceChecks.Run();
             SharingChecks.Run();
             IdentityChecks.Run();

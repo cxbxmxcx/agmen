@@ -240,6 +240,12 @@ Your existing installed workspace is **Default**, and its files stay in `%APPDAT
 
 In a terminal, Ctrl+V pastes text without sending its line breaks, an image on the clipboard goes straight to Claude, Shift+Enter adds a line, and Shift+drag selects text to copy.
 
+**Links open with a click.** In a terminal, **Ctrl+click** a web address or a file or folder path to open it, including in output you've scrolled back to, and in an address the terminal wrapped onto two lines. Hold **Ctrl** over one and the status bar says what a click opens. In Agmen's own panels, paths and addresses are links you click without Ctrl: a card's summary, the header, **Details** and **History**.
+
+- **A relative path opens from the session's folder.** So does `src/app.cs:42` with its line number, a path in a tool call such as `Update(src/app.cs)`, and one in a markdown link. `~\` opens from your home folder.
+- **Web addresses** open in your browser, folders in Explorer, and files in the app Windows opens them with.
+- **Nothing runs from a click.** A program or script, such as an `.exe`, `.cmd`, `.ps1` or shortcut, opens in Explorer with the file selected. Paths on a network share aren't links.
+
 ### Connecting Kimi Code and Antigravity
 
 Both read Agmen's settings only from their global config. The first time you start either one, Agmen offers **Connect**, which shows exactly what it will add before you choose:
@@ -268,6 +274,7 @@ Without Connect, a Kimi Code or Antigravity tab still runs, but its session can'
 | Ctrl+Shift+H | workspace | Show the History tab, or go back from it |
 | Ctrl+Shift+1 / 2 / 3 / 4 | workspace | Color-code the tab: bug, planning, execution, ready |
 | Ctrl+Shift+0 | workspace | Clear the tab's color |
+| Ctrl+click | terminal | Open the web address or file path under the mouse; a relative path opens from the session's folder |
 | Ctrl+V | terminal | Paste text, or let Claude paste a clipboard image |
 | Ctrl+C with a selection, Ctrl+Shift+C | terminal | Copy the terminal's own selection, made with Shift+drag |
 

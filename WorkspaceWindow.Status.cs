@@ -44,6 +44,8 @@ public partial class WorkspaceWindow
         }
 
         var amber = (Brush)FindResource("AccentBusy");
+        // Ctrl held over a link in the terminal: what a click would open comes first.
+        if (_linkHint is { } hint && _linkHintTab == tab) Add(hint, LinkText.LinkBrush, strong: true);
         if (!tab.IsRunning) Add(tab.StatusText);
         else if (tab.IsBusy) Add("working", amber, strong: true);
         else if (tab.IsWaiting) Add("needs you", WaitingBrush, strong: true);
@@ -148,7 +150,7 @@ public partial class WorkspaceWindow
         {
             var list = new StackPanel();
             foreach (var m in tab.Queued)
-                list.Children.Add(Text($"from {m.Origin} · {Ago(m.QueuedAt)} · {Preview(m.Text)}"));
+                list.Children.Add(Linked($"from {m.Origin} · {Ago(m.QueuedAt)} · {Preview(m.Text)}", tab.Cwd));
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
             actions.Children.Add(Button("Type the next one now", () =>
             {
@@ -162,7 +164,7 @@ public partial class WorkspaceWindow
         var session = new StackPanel();
         var version = tab.Session?.Info.Version is { Length: > 0 } v ? " " + v : "";
         session.Children.Add(Text(SettingsText(tab).Replace(AgentProfiles.DisplayName(tab.Agent), AgentProfiles.DisplayName(tab.Agent) + version)));
-        session.Children.Add(Text(tab.Cwd + (tab.BranchText.Length > 0 ? $" · {tab.BranchText}" : "")));
+        session.Children.Add(Linked(tab.Cwd + (tab.BranchText.Length > 0 ? $" · {tab.BranchText}" : ""), tab.Cwd));
         var since = tab.StartedAt.Date == DateTime.Today ? tab.StartedAt.ToString("HH:mm") : tab.StartedAt.ToString("MMM d, HH:mm");
         session.Children.Add(Text($"started {since}" + (turns is { } n ? $" · {n} turn{(n == 1 ? "" : "s")}" : "")
             + (tab.HasToolsMissing ? " · no Agmen tools" : " · Agmen tools connected")));
@@ -205,6 +207,15 @@ public partial class WorkspaceWindow
         Text = text, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
         Foreground = brush ?? (Brush)FindResource("TextPrimary"),
     };
+
+    /// <summary>Text whose paths and web addresses can be clicked, a relative path taken from the folder.</summary>
+    private TextBlock Linked(string text, string folder)
+    {
+        var block = Text("");
+        LinkText.SetFolder(block, folder);
+        LinkText.SetText(block, text);
+        return block;
+    }
 
     private Button Button(string text, Action click)
     {

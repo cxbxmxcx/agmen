@@ -660,9 +660,30 @@ public sealed class HostedTab : INotifyPropertyChanged
     /// <summary>True when the window handle belongs to this tab's terminal, i.e. it has keyboard focus.</summary>
     public bool OwnsWindow(IntPtr hwnd)
     {
-        if (Terminal is null || hwnd == IntPtr.Zero) return false;
-        if (_hwnd == IntPtr.Zero) _hwnd = FindHwndHost(Terminal)?.Handle ?? IntPtr.Zero;
-        return _hwnd != IntPtr.Zero && (hwnd == _hwnd || IsChild(_hwnd, hwnd));
+        if (hwnd == IntPtr.Zero) return false;
+        var own = TerminalWindow;
+        return own != IntPtr.Zero && (hwnd == own || IsChild(own, hwnd));
+    }
+
+    /// <summary>The terminal's own window, which serves its text to UI Automation; zero before it exists.</summary>
+    internal IntPtr TerminalWindow
+    {
+        get
+        {
+            if (Terminal is null) return IntPtr.Zero;
+            if (_hwnd == IntPtr.Zero) _hwnd = FindHwndHost(Terminal)?.Handle ?? IntPtr.Zero;
+            return _hwnd;
+        }
+    }
+
+    /// <summary>How many columns the terminal shows, so a row filled to the last one reads as wrapped.</summary>
+    internal int TerminalColumns
+    {
+        get
+        {
+            try { return Terminal?.Terminal?.Columns ?? 0; }
+            catch (Exception) { return 0; }
+        }
     }
 
     // ------------------------------------------------------ messages typed in for the primary
