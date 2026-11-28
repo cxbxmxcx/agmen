@@ -41,6 +41,7 @@ internal static class Program
             SharingChecks.Run();
             IdentityChecks.Run();
             AntigravityHookChecks.Run();
+            SessionActivityChecks.Run();
             WorkspaceRoutingChecks.Run();
             CodexIdentityChecks.Run();
             if (args.Contains("--native"))

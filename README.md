@@ -169,9 +169,12 @@ Each agent's primary gets the same instructions, in the file that agent reads fr
 
 ### Status, colors and alerts
 
-- **A status dot on every card.** Pulsing amber means working, green idle, blue waiting for you, gray not running.
+- **A status dot on every card.** Pulsing amber means working, green idle, blue waiting for you, gray not running. An amber ring means the session's own turn is over, so it takes your messages, but work it started still runs: sessions under it, or a command Claude Code left running in the background.
+- **What still runs, on the card.** A line such as `your turn · below: 2 working, 1 needs you` sums up the sessions under a card, and their children, and a background command.
 - **"Needs you" badges.** When a session hands the turn back while you're looking elsewhere, its card says **your turn**, **needs input**, **trust folder?** or **ended**. The taskbar button flashes, and a tray notification opens that tab when you click it.
-- **No false alarms from the tree.** A turn that a parent started is the parent's to follow up, so it doesn't raise **your turn**. A parent whose children are still working doesn't either.
+- **No false alarms from the tree.** A turn that a parent started is the parent's to follow up, so it doesn't raise **your turn**. While sessions under a session still work, or its background command still runs, its **your turn** waits, and comes once all of that is done.
+- **A message that wasn't taken says so.** If a message Agmen typed into a session starts nothing within 25 seconds, its card says **not sent**. **Press Enter**, at the bottom of the window, sends it.
+- **A status bar for the selected session.** It says what the session is doing and waiting on, what runs under it, its queued messages, its agent, model, effort and permissions, how full its context is, and when it last did anything. **Details** opens the sessions under it, with a **Go to** for each, its queued messages, and its session id, folder and branch.
 - **Color codes.** Mark what a session is working on: red for a bug, blue for planning, yellow for execution, green when it's done or waiting for work. The card's stripe and title take the color. Parents can set a child's color too.
 - **What each card shows.** The agent, the session's name, its model, its git branch and commit, elapsed time, context and output usage, and the one-line summary its parent wrote.
 

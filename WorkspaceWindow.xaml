@@ -110,9 +110,11 @@
                                 <RowDefinition/>
                                 <RowDefinition/>
                                 <RowDefinition/>
+                                <RowDefinition/>
                             </Grid.RowDefinitions>
 
-                            <!-- Status dot: amber pulse = working, blue = waiting for input, gray = not running -->
+                            <!-- Status dot: amber pulse = working, amber ring = its turn is over but work it started
+                                 still runs, blue = waiting for input, gray = not running -->
                             <Ellipse Grid.RowSpan="2" Width="9" Height="9" Margin="0,0,9,0" VerticalAlignment="Center">
                                 <Ellipse.Style>
                                     <Style TargetType="Ellipse">
@@ -120,6 +122,22 @@
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsRunning}" Value="False">
                                                 <Setter Property="Fill" Value="#FF6A6A7A"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsBackground}" Value="True">
+                                                <Setter Property="Fill" Value="Transparent"/>
+                                                <Setter Property="Stroke" Value="{StaticResource AccentBusy}"/>
+                                                <Setter Property="StrokeThickness" Value="2"/>
+                                                <DataTrigger.EnterActions>
+                                                    <BeginStoryboard x:Name="SlowPulse">
+                                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                             From="1" To="0.45" Duration="0:0:1.4"/>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </DataTrigger.EnterActions>
+                                                <DataTrigger.ExitActions>
+                                                    <StopStoryboard BeginStoryboardName="SlowPulse"/>
+                                                </DataTrigger.ExitActions>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsWaiting}" Value="True">
                                                 <Setter Property="Fill" Value="#FF6C9DF2"/>
@@ -150,6 +168,12 @@
                                     <TextBlock Text="{Binding AttentionText}" FontSize="9.5" FontWeight="SemiBold"
                                                Foreground="#FF15151C"/>
                                 </Border>
+                                <Border x:Name="NotSentPill" DockPanel.Dock="Right" Background="#FFFF9F5A"
+                                        CornerRadius="3" Padding="5,0,5,1" Margin="6,0,0,0"
+                                        VerticalAlignment="Center" Visibility="Collapsed"
+                                        ToolTip="A message Agmen typed in is waiting in this session's prompt. Select the tab and choose Press Enter at the bottom, or press Enter in it.">
+                                    <TextBlock Text="not sent" FontSize="9.5" FontWeight="SemiBold" Foreground="#FF15151C"/>
+                                </Border>
                                 <Border x:Name="QueuePill" DockPanel.Dock="Right" Background="{StaticResource AccentPrimary}"
                                         CornerRadius="3" Padding="5,0,5,1" Margin="6,0,0,0"
                                         VerticalAlignment="Center" Visibility="Collapsed" ToolTip="{Binding QueueTooltip}">
@@ -179,21 +203,26 @@
                             <Button Grid.Row="1" Grid.Column="2" Content="&#x2715;" Style="{StaticResource GlyphButton}"
                                     Margin="8,2,0,0" ToolTip="Close tab" Click="OnCardCloseClick"/>
 
+                            <!-- What still goes on for the session: sessions under it, a background command -->
+                            <TextBlock x:Name="ActivityLine" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
+                                       Text="{Binding ActivityText}" FontSize="11" Margin="0,3,0,0"
+                                       Foreground="#FFE8C07A" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+
                             <!-- A Kimi Code or Antigravity session that started while its agent wasn't connected to this copy -->
-                            <TextBlock x:Name="ToolsLine" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
+                            <TextBlock x:Name="ToolsLine" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2"
                                        Text="No Agmen tools" FontSize="11" FontWeight="SemiBold" Margin="0,3,0,0"
                                        Foreground="#FFFF9F5A" TextTrimming="CharacterEllipsis"
                                        ToolTip="{Binding ToolsMissingTooltip}" Visibility="Collapsed"/>
 
-                            <TextBlock x:Name="Branch" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2"
+                            <TextBlock x:Name="Branch" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2"
                                        Text="{Binding BranchText}" FontSize="11" Margin="0,3,0,0"
                                        Foreground="#FF8FBCA8" TextTrimming="CharacterEllipsis"/>
 
-                            <TextBlock x:Name="NoteLine" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2"
+                            <TextBlock x:Name="NoteLine" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2"
                                        Text="{Binding Note}" FontSize="11" Margin="0,3,0,0" FontStyle="Italic"
                                        Foreground="#FFB7B7C9" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
 
-                            <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,1">
+                            <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,1">
                                 <ProgressBar Style="{StaticResource ThinBar}"
                                              Value="{Binding Session.ContextPercent, Mode=OneWay, FallbackValue=0}"
                                              Foreground="{Binding Session.CtxBarBrush, FallbackValue={StaticResource AccentIdle}}"
@@ -210,6 +239,12 @@
                             </DataTrigger>
                             <DataTrigger Binding="{Binding HasToolsMissing}" Value="True">
                                 <Setter TargetName="ToolsLine" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding HasActivity}" Value="True">
+                                <Setter TargetName="ActivityLine" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding MessageNotSent}" Value="True">
+                                <Setter TargetName="NotSentPill" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding HasQueued}" Value="True">
                                 <Setter TargetName="QueuePill" Property="Visibility" Value="Visible"/>
@@ -257,6 +292,32 @@
                                    Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                 </DockPanel>
+            </Border>
+            <!-- What the selected session is doing and waiting on, with its details a click away -->
+            <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Background="#FF1B1B24" Padding="12,3,8,3"
+                    BorderBrush="#FF2A2A36" BorderThickness="0,1,0,0" Visibility="Collapsed">
+                <DockPanel>
+                    <Button x:Name="DetailsButton" DockPanel.Dock="Right" Content="&#x25B4;  Details" Style="{StaticResource GlyphButton}"
+                            Click="OnDetailsClick" VerticalAlignment="Center"
+                            ToolTip="What this session is doing and waiting on: the sessions under it, its queued messages and its settings"/>
+                    <Button x:Name="PressEnterButton" DockPanel.Dock="Right" Content="Press Enter" Style="{StaticResource ToolButton}"
+                            Margin="0,0,8,0" Padding="8,1" FontSize="11" Visibility="Collapsed" Click="OnPressEnterClick"
+                            ToolTip="Send the message waiting in this session's prompt, as if you pressed Enter in it"/>
+                    <TextBlock x:Name="StatusLine" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Foreground="{StaticResource TextSecondary}"/>
+                </DockPanel>
+            </Border>
+            <!-- Opens above the bar. The terminal is a native window, so this takes room from it rather than covering it. -->
+            <Border x:Name="DetailsPanel" DockPanel.Dock="Bottom" Background="#FF15151C" Visibility="Collapsed"
+                    BorderBrush="#FF2A2A36" BorderThickness="0,1,0,0" MaxHeight="320">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid x:Name="DetailsGrid" Margin="14,8,14,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                    </Grid>
+                </ScrollViewer>
             </Border>
             <Grid>
                 <Grid x:Name="TerminalHost"/>

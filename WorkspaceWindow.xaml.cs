@@ -838,8 +838,11 @@ public partial class WorkspaceWindow : Window
             else tab.Refresh();
             if (tab.TakeTrustQuestion()) alert ??= "trust";
             if (!Same(idBefore, tab.SessionId) || stateBefore != tab.State) changed = true;
-            // Not the user's turn while sessions under it are still at work.
-            if (alert == "finished" && RunningBelow(tab)) alert = null;
+            // Not the user's turn while work the session started is still going on: sessions under
+            // it, or a background command. The alert waits, and comes once all of that is done.
+            (alert, var held) = SessionActivity.YourTurn(alert, tab.FinishHeld, RunningBelow(tab) || tab.HasBackgroundCommand,
+                tab.IsBusy, tab.IsRunning, tab.IsWaiting);
+            tab.FinishHeld = held;
 
             if (alert is not null && !(IsActive && tab == SelectedTab))
             {
@@ -854,8 +857,10 @@ public partial class WorkspaceWindow : Window
         foreach (var tab in _tabs)
         {
             tab.Session?.SetOutputScale(maxOutput);
-            // A "your turn" badge stops being true once the session, or one under it, is working again.
-            if (tab.IsBusy || RunningBelow(tab)) tab.ClearYourTurn();
+            var below = DescendantsOf(tab).ToList();
+            tab.SetBelow(below.Count(t => t.IsBusy), below.Count(t => t.State == TabState.Starting), below.Count(t => t.IsWaiting));
+            // A "your turn" badge stops being true once the session, or work it started, is going again.
+            if (tab.IsBusy || RunningBelow(tab) || tab.HasBackgroundCommand) tab.ClearYourTurn();
         }
         if (changed) RequestSave();
         PumpMessages();
@@ -904,6 +909,8 @@ public partial class WorkspaceWindow : Window
                 tab.IsPrimary ? $"{AgentProfiles.DisplayName(tab.Agent)}, reads and directs your sessions" : $"{AgentProfiles.DisplayName(tab.Agent)} in {tab.Cwd}",
                 tab.StatusText,
             });
+            if (tab.MessageNotSent) parts.Add("message not sent: Press Enter, at the bottom, sends it");
+            if (tab.ActivityDetail.Length > 0) parts.Add(tab.ActivityDetail);
             if (tab.ParentTitle is { } parentTitle) parts.Add($"child of {parentTitle}");
             if (tab.HasChildren) parts.Add($"{tab.ChildCount} child session{(tab.ChildCount == 1 ? "" : "s")}");
             if (!string.IsNullOrEmpty(tab.BranchText)) parts.Add(tab.BranchText);
@@ -912,6 +919,7 @@ public partial class WorkspaceWindow : Window
             if (tab.HasQueued) parts.Add($"{tab.QueuedCount} queued: {tab.HoldReason}");
             HeaderDetail.Text = string.Join("   ·   ", parts);
         }
+        UpdateStatusBar(tab);
     }
 
     private void UpdateFooter()

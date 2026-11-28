@@ -501,6 +501,13 @@ public sealed class HostedTab : INotifyPropertyChanged
         if (!string.IsNullOrEmpty(info.SessionId)) SessionId = info.SessionId;
         if (!string.IsNullOrEmpty(info.Name)) KnownTitle = info.Name;
 
+        // When the session last did anything, to tell whether a message typed in was taken. Claude
+        // Code's registry changes only when its status does; the other agents report it.
+        var activity = info.LastActivity?.LocalDateTime;
+        if (Agent == AgentKind.Claude && info.UpdatedAt != default && info.UpdatedAt.LocalDateTime > (activity ?? DateTime.MinValue))
+            activity = info.UpdatedAt.LocalDateTime;
+        if (activity is not null) _activityAt = activity;
+
         var status = info.EffectiveStatus;
         if (status != _lastStatus) ActivityVersion++;
         string? alert = null;
@@ -509,6 +516,7 @@ public sealed class HostedTab : INotifyPropertyChanged
             _busyIsWork = _seenAtRest;
             // A turn began, so whatever the user had typed has been sent.
             _userDraft = false;
+            _typedNotSent = false;
             // Started by a message Agmen typed in, or else by the user.
             _turnStartedBy = _deliveredAt is not null ? _deliveredOrigin ?? "user" : "user";
             if (_deliveredAt is not null)
@@ -774,6 +782,7 @@ public sealed class HostedTab : INotifyPropertyChanged
         _userInputVersion++;
         ActivityVersion++;
         if (submitted && _userDraft) HasConversationInput = true;
+        if (submitted || clearsInput) _typedNotSent = false;
         bool before = _userDraft;
         _userDraft = !clearsInput;
         if (before != _userDraft) RaiseQueue();
@@ -846,10 +855,17 @@ public sealed class HostedTab : INotifyPropertyChanged
             }
             else
             {
+                // Typed in but not sent: the user typed in the tab meanwhile, the session started
+                // working, or the message no longer applies. It waits in the prompt; the card says so.
+                var why = inputVersion != _userInputVersion ? "the user typed in the tab"
+                    : !AtRest(_lastStatus) ? $"the session is {_lastStatus}" : "the message no longer applies";
+                Log.Write($"tab {ShortId}: typed a message but didn't press Enter: {why}");
                 _deliveredAt = null;
                 _inFlight = null;
                 _userDraft = true;
+                _typedNotSent = true;
                 RaiseQueue();
+                Raise(string.Empty);
             }
         }
         catch (Exception ex) { Log.Write($"tab {ShortId}: typing a message failed: {ex.Message}"); }
@@ -1070,11 +1086,96 @@ public sealed class HostedTab : INotifyPropertyChanged
     public bool IsWaiting => IsRunning && Session?.StatusText == "waiting";
     public bool IsEnded => State is TabState.Ended or TabState.Failed;
 
+    // ------------------------------------------------------ work still going on for the session
+
+    private int _belowWorking, _belowStarting, _belowWaiting;
+
+    /// <summary>Sessions under this one, as the workspace counts them each poll.</summary>
+    public void SetBelow(int working, int starting, int waiting)
+    {
+        if (working == _belowWorking && starting == _belowStarting && waiting == _belowWaiting) return;
+        _belowWorking = working;
+        _belowStarting = starting;
+        _belowWaiting = waiting;
+        Raise(string.Empty);
+    }
+
+    public int BelowWorking => _belowWorking;
+    public int BelowStarting => _belowStarting;
+    public int BelowWaiting => _belowWaiting;
+
+    /// <summary>Claude Code says a command it started in the background is still running.</summary>
+    public bool HasBackgroundCommand => IsRunning && Session?.StatusText == "shell";
+
+    /// <summary>
+    /// The session's turn is over and it takes messages, but work it started is still going on:
+    /// sessions under it, or a background command. Its card shows a ring instead of a dot.
+    /// </summary>
+    public bool IsBackground => SessionActivity.IsBackground(IsRunning && !IsBusy && !IsWaiting,
+        HasBackgroundCommand, _belowWorking + _belowStarting);
+
+    /// <summary>What still goes on for the session, for its card; empty when nothing does.</summary>
+    public string ActivityText => IsRunning || _belowWorking + _belowStarting + _belowWaiting > 0
+        ? SessionActivity.Describe(IsBackground, HasBackgroundCommand, _belowWorking, _belowStarting, _belowWaiting)
+        : "";
+
+    public bool HasActivity => ActivityText.Length > 0;
+
+    /// <summary>The same without "your turn", for where the status is said already.</summary>
+    public string ActivityDetail => IsRunning || _belowWorking + _belowStarting + _belowWaiting > 0
+        ? SessionActivity.Describe(false, HasBackgroundCommand, _belowWorking, _belowStarting, _belowWaiting)
+        : "";
+
+    /// <summary>The permission mode the agent starts with, in the words of the Agent settings window.</summary>
+    public string PermissionLabel => Launch.Permissions is { } id
+        && AgentSettings.PermissionModes(Agent).FirstOrDefault(m => m.Id == id) is { } mode
+        ? mode.Label : "its own setting";
+
+    /// <summary>The effort the agent starts with, when one is set.</summary>
+    public string? EffortText => Launch.Effort;
+
+    /// <summary>When the session last did anything, as far as Agmen can tell.</summary>
+    public DateTime? LastActivityAt => _activityAt;
+
+    /// <summary>
+    /// The "your turn" alert of a turn that ended while work it started went on, held until that
+    /// work is done too. The workspace raises it then.
+    /// </summary>
+    public bool FinishHeld { get; set; }
+
+    private bool _typedNotSent;
+    private DateTime? _activityAt;
+
+    /// <summary>
+    /// A message Agmen typed in is still waiting in the session's prompt: the session hasn't
+    /// started a turn or done anything since, or Agmen left it unsent because someone typed in the
+    /// tab meanwhile. <see cref="PressEnter"/> sends it.
+    /// </summary>
+    public bool MessageNotSent => IsRunning && !IsBusy && !IsWaiting
+        && (_typedNotSent || SessionActivity.NotSent(_deliveredAt, _activityAt, DateTime.Now));
+
+    /// <summary>Press Enter in the session's prompt, to send a message that is waiting there.</summary>
+    public void PressEnter()
+    {
+        if (State != TabState.Running || Terminal?.ConPTYTerm is not { } term) return;
+        term.WriteToTerm("\r");
+        Log.Write($"tab {ShortId}: Enter pressed from Agmen for a message that wasn't sent");
+        _typedNotSent = false;
+        _userDraft = false;
+        if (_deliveredAt is not null) _deliveredAt = DateTime.Now;
+        Raise(string.Empty);
+        RaiseQueue();
+    }
+
+    /// <summary>The messages waiting to be typed in, oldest first.</summary>
+    public IReadOnlyList<OutboxMessage> Queued => _outbox;
+
     public string StatusText => State switch
     {
         TabState.Pending => "queued",
         TabState.Starting => "starting…",
         TabState.Ended or TabState.Failed => StateNote ?? "ended",
+        _ when IsBackground => "your turn, work still running",
         _ => Session?.StatusText switch
         {
             null => "running",
