@@ -168,6 +168,7 @@ public partial class App : Application
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => ExitApp());
         _tray.ContextMenuStrip = menu;
+        StartUpdates(menu);
 
         // Windows logging off or restarting: keep the tab list so the next start resumes it.
         SessionEnding += (_, _) => _workspace?.SaveNow();

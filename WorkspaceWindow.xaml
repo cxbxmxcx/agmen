@@ -88,6 +88,10 @@
             <Button DockPanel.Dock="Top" Content="Workspaces  &#x25BE;" HorizontalAlignment="Left" Margin="10,0,10,6"
                     Style="{StaticResource ToolButton}" Click="OnWorkspacesClick"
                     ToolTip="Create a workspace or open a saved workspace in its own window"/>
+            <!-- A newer Agmen, downloaded and verified: one click installs it and brings every workspace back -->
+            <Button x:Name="UpdateButton" DockPanel.Dock="Top" Margin="8,0,8,8" Visibility="Collapsed"
+                    Style="{StaticResource ToolButton}" Background="#FF453B66" Click="OnUpdateClick"
+                    ToolTip="Every Agmen workspace closes, the update installs, and they open again with their sessions"/>
             <!-- The History tab: selected, it shows the closed sessions in place of a terminal -->
             <Button x:Name="HistoryTab" DockPanel.Dock="Top" Margin="8,2,8,8" Cursor="Hand" Click="OnHistoryTabClick"
                     FocusVisualStyle="{x:Null}">

@@ -178,6 +178,15 @@ Each agent's primary gets the same instructions, in the file that agent reads fr
 - **Color codes.** Mark what a session is working on: red for a bug, blue for planning, yellow for execution, green when it's done or waiting for work. The card's stripe and title take the color. Parents can set a child's color too.
 - **What each card shows.** The agent, the session's name, its model, its git branch and commit, elapsed time, context and output usage, and the one-line summary its parent wrote.
 
+### Updates
+
+The installed Agmen keeps itself up to date. A minute after it starts, and every six hours after that, it checks the latest release on GitHub. It downloads a newer installer in the background, and keeps it only when it matches both the release's checksum file and GitHub's own digest of it.
+
+- **Nothing changes until you choose.** When an update is ready, the tray menu and the sidebar offer **Update to Agmen x.y.z and restart**.
+- **Every workspace comes back.** Choosing it closes each Agmen workspace that runs from the installation, Default and named ones alike, installs the update silently, and opens them again. Their sessions resume their conversations; a turn in progress is interrupted, and Agmen says so first. Your choice to start Agmen at sign-in stays as it was.
+- **Only the installed copy.** A copy built from source or started from another folder never updates itself.
+- **Turn it off** with **Check for updates** in the tray menu. The check sends GitHub your IP address and Agmen's version, as any download from GitHub does. The download and its log are in `%LOCALAPPDATA%\Agmen\updates`.
+
 ### Restore after a restart, a crash or a reboot
 
 - **Saved as you go.** Agmen writes your tabs to disk on every change: a temp file swapped into place, so a crash mid-save can't leave half a file.
@@ -290,6 +299,7 @@ The following paths are relative to the workspace's data folder.
 | The primary's standing instructions | `primary\primary-notes.md` | Edit the file, or ask the primary to remember something |
 | The primary's built-in instructions | `primary\CLAUDE.md` for Claude Code, `primary\AGENTS.md` for the other agents | Agmen rewrites them each time the primary starts. Delete a file's first line to take it over |
 | Notifications | `workspace.json` | **Notify me when a session needs me** in the tray menu |
+| Update checks | `%LOCALAPPDATA%\Agmen\updates\settings.json`, for every workspace | **Check for updates** in the tray menu |
 | Tabs, tree, colors, summaries, window position | `workspace.json` | Saved as you work |
 | Sessions you closed | `history.json` | **History** |
 | Saved conversation handoffs | `conversation-history\` | Created when you fork with context or continue with another agent |

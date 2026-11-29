@@ -39,6 +39,7 @@ internal static class Program
             HistoryChecks.Run();
             HistoryTreeChecks.Run();
             LinkChecks.Run();
+            UpdateChecks.Run();
             WorkspaceChecks.Run();
             SharingChecks.Run();
             IdentityChecks.Run();
@@ -50,6 +51,7 @@ internal static class Program
             {
                 RedirectedTerminalChecks.Run();
                 NativeConversationChecks.Run();
+                UpdateChecks.RunScript();
             }
             if (args.Contains("--real-providers")) RealProviderTerminalChecks.Run();
             Console.WriteLine("Conversation checks passed.");
