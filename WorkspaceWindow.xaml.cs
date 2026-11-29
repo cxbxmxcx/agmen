@@ -963,8 +963,7 @@ public partial class WorkspaceWindow : Window
             try { if (Clipboard.ContainsText()) text = Clipboard.GetText(); }
             catch (Exception) { /* clipboard busy */ }
             if (string.IsNullOrEmpty(text)) return;   // an image: let Claude paste it itself
-            tab.Paste(text);
-            handled = true;
+            handled = tab.Paste(text);
         }
         else if (vk == VK_C)   // copy the terminal's own selection; plain Ctrl+C otherwise reaches Claude
         {

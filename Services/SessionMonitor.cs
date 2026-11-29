@@ -186,7 +186,7 @@ public sealed class SessionMonitor
     // Transcript usage tailing
     // ---------------------------------------------------------------------
 
-    private sealed class UsageState
+    internal sealed class UsageState
     {
         public string? TranscriptPath;
         public long Offset;
@@ -196,6 +196,7 @@ public sealed class SessionMonitor
         public string? Slug;
         public DateTimeOffset? LastActivity;
         public DateTime LastPathSearch = DateTime.MinValue;
+        public bool Failed;
     }
 
     private void EnrichWithUsage(SessionInfo info)
@@ -208,6 +209,13 @@ public sealed class SessionMonitor
         {
             try { TailTranscript(state); }
             catch (IOException) { /* transient share violation — retry next tick */ }
+            catch (Exception ex)
+            {
+                // One transcript Agmen can't read must never stop every tab's status: the
+                // session keeps its last usage figures, and the log says why, once.
+                if (!state.Failed) Log.Write($"usage: couldn't read {state.TranscriptPath}: {ex.GetType().Name}: {ex.Message}");
+                state.Failed = true;
+            }
         }
 
         info.OutputTokens = state.OutputTokens;
@@ -237,37 +245,63 @@ public sealed class SessionMonitor
         catch (Exception) { return null; }
     }
 
-    private static void TailTranscript(UsageState state)
+    /// <summary>How much of a transcript is read at a time. Transcripts grow past 2 GB, more than one array holds.</summary>
+    internal const int TranscriptChunk = 4 << 20;
+    /// <summary>A line longer than this is a huge tool result, never a usage record; it's skipped unread.</summary>
+    internal const int LongestUsageLine = 16 << 20;
+    private static readonly byte[] UsageKey = "\"usage\""u8.ToArray();
+
+    private static void TailTranscript(UsageState state) => TailTranscript(state.TranscriptPath!, state);
+
+    /// <summary>
+    /// Read what was added to the transcript since the last call, in chunks, and apply its usage
+    /// records. Only complete lines are taken: a partial last line is left for the next call.
+    /// </summary>
+    internal static void TailTranscript(string path, UsageState state)
     {
-        using var fs = new FileStream(state.TranscriptPath!, FileMode.Open, FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete);
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
         if (fs.Length < state.Offset) state.Offset = 0; // file replaced/truncated
         if (fs.Length == state.Offset) return;          // nothing new
 
         fs.Seek(state.Offset, SeekOrigin.Begin);
-        var buf = new byte[fs.Length - state.Offset];
-        int read = 0;
-        while (read < buf.Length)
+        var chunk = new byte[TranscriptChunk];
+        var line = new MemoryStream();
+        bool skipping = false;   // inside a line too long to be a usage record
+        long position = state.Offset;
+        int n;
+        while ((n = fs.Read(chunk, 0, chunk.Length)) > 0)
         {
-            int n = fs.Read(buf, read, buf.Length - read);
-            if (n == 0) break;
-            read += n;
+            int start = 0;
+            while (start < n)
+            {
+                int newline = Array.IndexOf(chunk, (byte)'\n', start, n - start);
+                int end = newline < 0 ? n : newline;
+                if (!skipping)
+                {
+                    line.Write(chunk, start, end - start);
+                    if (line.Length > LongestUsageLine)
+                    {
+                        skipping = true;
+                        line.SetLength(0);
+                    }
+                }
+                if (newline < 0) break;
+                if (!skipping) ApplyUsageLine(line.GetBuffer().AsSpan(0, (int)line.Length), state);
+                skipping = false;
+                line.SetLength(0);
+                start = newline + 1;
+                state.Offset = position + start;   // past this complete line
+            }
+            position += n;
         }
+    }
 
-        // Only consume complete lines; a partial trailing line is left for the
-        // next tick by not advancing the offset past the final newline.
-        int lastNewline = Array.LastIndexOf(buf, (byte)'\n', read - 1);
-        if (lastNewline < 0) return;
-        state.Offset += lastNewline + 1;
-
-        var text = Encoding.UTF8.GetString(buf, 0, lastNewline + 1);
-        foreach (var line in text.Split('\n'))
-        {
-            if (line.Length < 2 || !line.Contains("\"usage\"")) continue;
-            try { ApplyUsageLine(line, state); }
-            catch (JsonException) { /* not a well-formed record — ignore */ }
-        }
+    private static void ApplyUsageLine(ReadOnlySpan<byte> line, UsageState state)
+    {
+        if (line.Length < 2 || line.IndexOf(UsageKey) < 0) return;
+        try { ApplyUsageLine(Encoding.UTF8.GetString(line), state); }
+        catch (JsonException) { /* not a well-formed record — ignore */ }
     }
 
     private static void ApplyUsageLine(string line, UsageState state)

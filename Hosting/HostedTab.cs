@@ -640,11 +640,13 @@ public sealed class HostedTab : INotifyPropertyChanged
     }
 
     /// <summary>Paste text the way Windows Terminal does. The control itself would send Ctrl+V as a keystroke.</summary>
-    public void Paste(string text)
+    /// <returns>False when the session can't take it yet, so the key goes on to the terminal as it is.</returns>
+    public bool Paste(string text)
     {
-        if (State != TabState.Running || Terminal?.ConPTYTerm is not { } term) return;
+        if (State is not (TabState.Running or TabState.Starting) || Terminal?.ConPTYTerm is not { } term) return false;
         text = text.Replace("\r\n", "\r").Replace('\n', '\r');
         term.WriteToTerm(_bracketedPaste ? "\x1b[200~" + text + "\x1b[201~" : text);
+        return true;
     }
 
     /// <summary>Text selected with the terminal's own selection (Shift+drag), if any.</summary>

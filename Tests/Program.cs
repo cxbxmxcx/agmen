@@ -40,6 +40,7 @@ internal static class Program
             HistoryTreeChecks.Run();
             LinkChecks.Run();
             UpdateChecks.Run();
+            TranscriptUsageChecks.Run();
             WorkspaceChecks.Run();
             SharingChecks.Run();
             IdentityChecks.Run();

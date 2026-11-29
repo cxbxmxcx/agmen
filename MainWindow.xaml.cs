@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<SessionViewModel> _sessions = new();
     private readonly DispatcherTimer _timer;
     private bool _refreshing;
+    private string? _lastRefreshFailure;
     private DateTime _suppressAutoHideUntil = DateTime.MinValue;
     private DateTime _footerOverrideUntil = DateTime.MinValue;
     private bool _userMoved;
@@ -209,6 +210,11 @@ public partial class MainWindow : Window
             // One bad poll must never take the whole widget down; say so and
             // try again on the next tick.
             SetFooterNotice($"refresh failed: {ex.Message}");
+            // The panel is usually hidden, and a poll that keeps failing leaves every tab's status
+            // where it was: put it in the log too, once for each different failure.
+            var failure = $"{ex.GetType().Name}: {ex.Message}";
+            if (failure != _lastRefreshFailure) Log.Write($"sessions: refresh failed: {failure}\n{ex.StackTrace}");
+            _lastRefreshFailure = failure;
         }
         finally { _refreshing = false; }
     }
