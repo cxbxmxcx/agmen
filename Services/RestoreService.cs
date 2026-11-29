@@ -67,13 +67,20 @@ public static class RestoreService
     /// Claude Code writes transcripts itself, so this works even when
     /// Agmen wasn't running before a crash.
     /// </summary>
-    public static List<RecentSession> RecentFromTranscripts(TimeSpan window, Func<string, bool>? include = null)
+    public static List<RecentSession> RecentFromTranscripts(TimeSpan window, Func<string, bool>? include = null) =>
+        RecentFromTranscripts(ProjectsDir, window, include);
+
+    /// <summary>
+    /// A session listed once even when two project folders hold a copy of its transcript (see
+    /// <see cref="TranscriptCopies"/>): the most recently written usable copy wins.
+    /// </summary>
+    internal static List<RecentSession> RecentFromTranscripts(string projectsDir, TimeSpan window, Func<string, bool>? include = null)
     {
         var cutoff = DateTime.Now - window;
         var result = new List<RecentSession>();
-        if (!Directory.Exists(ProjectsDir)) return result;
+        if (!Directory.Exists(projectsDir)) return result;
 
-        foreach (var dir in Directory.EnumerateDirectories(ProjectsDir))
+        foreach (var dir in Directory.EnumerateDirectories(projectsDir))
         {
             IEnumerable<string> files;
             try { files = Directory.EnumerateFiles(dir, "*.jsonl"); } // top level only: subagent transcripts live in subfolders
@@ -91,12 +98,30 @@ public static class RestoreService
                 catch (Exception) { /* unreadable transcript — skip */ }
             }
         }
-        return result.OrderByDescending(r => r.LastActive).ToList();
+        return result.OrderByDescending(r => r.LastActive).DistinctBy(r => r.Entry.SessionId).ToList();
+    }
+
+    /// <summary>
+    /// Every saved copy of a session's transcript, most recently written first. Renaming a
+    /// project folder makes Claude Code copy its transcripts to the new folder's slug, and the
+    /// old slug folder can keep a stale copy of the same file, whose folder no longer exists.
+    /// </summary>
+    private static List<FileInfo> TranscriptCopies(string projectsDir, string sessionId)
+    {
+        var copies = new List<FileInfo>();
+        if (!Guid.TryParse(sessionId, out _) || !Directory.Exists(projectsDir)) return copies;
+        foreach (var dir in Directory.EnumerateDirectories(projectsDir))
+        {
+            var file = new FileInfo(Path.Combine(dir, sessionId + ".jsonl"));
+            if (file.Exists) copies.Add(file);
+        }
+        return copies.OrderByDescending(f => f.LastWriteTimeUtc).ToList();
     }
 
     /// <summary>
     /// True when Claude Code has saved a conversation for this session. A brand-new session
     /// writes nothing until its first message, so it cannot be resumed with --resume.
+    /// Any copy will do here; which one to use is <see cref="FindSession(string)"/>'s question.
     /// </summary>
     public static bool HasTranscript(string sessionId)
     {
@@ -106,22 +131,32 @@ public static class RestoreService
         return false;
     }
 
-    /// <summary>The transcript file of a session, looking first where its folder says it should be.</summary>
-    public static string? FindTranscriptPath(string sessionId, string? cwd)
+    /// <summary>
+    /// The transcript file of a session, looking first where its folder says it should be.
+    /// Elsewhere, the most recently written copy whose recorded folder still exists, so a stale
+    /// copy left behind by a renamed project loses to the live one.
+    /// </summary>
+    public static string? FindTranscriptPath(string sessionId, string? cwd) => FindTranscriptPath(ProjectsDir, sessionId, cwd);
+
+    internal static string? FindTranscriptPath(string projectsDir, string sessionId, string? cwd)
     {
-        if (!Guid.TryParse(sessionId, out _) || !Directory.Exists(ProjectsDir)) return null;
+        if (!Guid.TryParse(sessionId, out _) || !Directory.Exists(projectsDir)) return null;
         if (!string.IsNullOrEmpty(cwd))
         {
             var slug = System.Text.RegularExpressions.Regex.Replace(cwd, "[^A-Za-z0-9]", "-");
-            var derived = Path.Combine(ProjectsDir, slug, sessionId + ".jsonl");
+            var derived = Path.Combine(projectsDir, slug, sessionId + ".jsonl");
             if (File.Exists(derived)) return derived;
         }
-        foreach (var dir in Directory.EnumerateDirectories(ProjectsDir))
+        var copies = TranscriptCopies(projectsDir, sessionId);
+        foreach (var copy in copies)
         {
-            var file = Path.Combine(dir, sessionId + ".jsonl");
-            if (File.Exists(file)) return file;
+            try
+            {
+                if (ReadTranscriptMeta(copy.FullName).Cwd is { } recorded && Directory.Exists(recorded)) return copy.FullName;
+            }
+            catch (Exception) { /* unreadable copy — try the next */ }
         }
-        return null;
+        return copies.FirstOrDefault()?.FullName;
     }
 
     /// <summary>The working folder recorded in a transcript, or null when it has none.</summary>
@@ -152,14 +187,22 @@ public static class RestoreService
         return null;
     }
 
-    /// <summary>Find a session's working folder and name from its transcript, wherever it lives.</summary>
-    public static Entry? FindSession(string sessionId)
+    /// <summary>
+    /// Find a session's working folder and name from its transcript, wherever it lives. Every
+    /// copy is tried, most recently written first, and the first usable one wins: a stale copy
+    /// whose folder was renamed away must not hide the copy under the new name.
+    /// </summary>
+    public static Entry? FindSession(string sessionId) => FindSession(ProjectsDir, sessionId);
+
+    internal static Entry? FindSession(string projectsDir, string sessionId)
     {
-        if (!Guid.TryParse(sessionId, out _) || !Directory.Exists(ProjectsDir)) return null;
-        foreach (var dir in Directory.EnumerateDirectories(ProjectsDir))
+        foreach (var copy in TranscriptCopies(projectsDir, sessionId))
         {
-            var file = Path.Combine(dir, sessionId + ".jsonl");
-            if (File.Exists(file)) return EntryFromTranscript(file);
+            try
+            {
+                if (EntryFromTranscript(copy.FullName) is { } entry) return entry;
+            }
+            catch (Exception) { /* unreadable copy — try the next */ }
         }
         return null;
     }

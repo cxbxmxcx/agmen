@@ -233,15 +233,11 @@ public sealed class SessionMonitor
         var derived = Path.Combine(_projectsDir, slug, info.SessionId + ".jsonl");
         if (File.Exists(derived)) return derived;
 
-        // Fallback: search all project folders, at most once per minute.
+        // Fallback: search all project folders, at most once per minute. A renamed project can
+        // leave a stale copy in its old folder, so take the copy RestoreService would resume.
         if (DateTime.UtcNow - state.LastPathSearch < TimeSpan.FromMinutes(1)) return null;
         state.LastPathSearch = DateTime.UtcNow;
-        try
-        {
-            return Directory
-                .EnumerateFiles(_projectsDir, info.SessionId + ".jsonl", SearchOption.AllDirectories)
-                .FirstOrDefault();
-        }
+        try { return RestoreService.FindTranscriptPath(_projectsDir, info.SessionId, cwd: null); }
         catch (Exception) { return null; }
     }
 
