@@ -738,7 +738,9 @@ public sealed class HostedTab : INotifyPropertyChanged
             if (_lastStatus is null) return IsTrustedFolder() ? "the session hasn't reached its prompt yet" : NotReadyReason;
             if (_lastStatus == "busy") return "the session is working, and gets it when it finishes this turn";
             if (_lastStatus == "waiting") return "the session is waiting for the user to answer it";
-            if (_userDraft) return "the user has typed in that tab without sending, so it waits until they send or clear it";
+            if (_userDraft) return Agent == AgentKind.Claude
+                ? "the user has typed in that tab without sending, so it goes in as soon as the prompt there is empty"
+                : "the user has typed in that tab without sending, so it waits until they send or clear it";
             if (!IsTrustedFolder()) return NotReadyReason;
             if (_deliveredAt is not null) return "the previous message is still being taken in";
             return "it goes out within a few seconds";
@@ -780,6 +782,43 @@ public sealed class HostedTab : INotifyPropertyChanged
         Log.Write($"tab {ShortId}: delivered a message from {next.Origin} ({next.Text.Length} chars)");
         RaiseQueue();
         return true;
+    }
+
+    private DateTime _draftCheckedAt = DateTime.MinValue;
+    private bool _draftChecking;
+
+    /// <summary>
+    /// A key the user pressed here since the last turn began holds queued messages, in case
+    /// something is half-typed in the prompt. A key doesn't say whether text is left, so while a
+    /// message waits on that alone, look at the input box itself every few seconds and let the
+    /// message go once the box is empty. Call it on the UI thread, after a poll.
+    /// </summary>
+    public async void CheckDraft()
+    {
+        if (!_userDraft || _outbox.Count == 0 || _draftChecking || State != TabState.Running
+            || !AtRest(_lastStatus) || _deliveredAt is not null) return;
+        if (DateTime.UtcNow - _draftCheckedAt < TimeSpan.FromSeconds(4)) return;
+        var terminal = TerminalWindow;
+        if (terminal == IntPtr.Zero) return;
+        _draftCheckedAt = DateTime.UtcNow;
+        _draftChecking = true;
+        var inputVersion = _userInputVersion;
+        var agent = Agent;
+        try
+        {
+            // The terminal answers UI Automation on the UI thread, so ask from another one.
+            var rows = await Task.Run(() => TerminalText.LastRows(terminal, 60));
+            if (rows is null || PromptInput.IsEmpty(agent, rows) != true) return;
+            if (inputVersion != _userInputVersion || !_userDraft || !AtRest(_lastStatus)) return;
+            _userDraft = false;
+            _typedNotSent = false;
+            Log.Write($"tab {ShortId}: the prompt is empty, so the {_outbox.Count} held message(s) can go in");
+            Raise(string.Empty);
+            RaiseQueue();
+            TryDeliver();
+        }
+        catch (Exception ex) { Log.Write($"tab {ShortId}: couldn't read the prompt: {ex.Message}"); }
+        finally { _draftChecking = false; }
     }
 
     /// <summary>

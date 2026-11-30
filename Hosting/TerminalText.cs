@@ -62,6 +62,31 @@ internal static class TerminalText
         }
     }
 
+    /// <summary>
+    /// The last rows of the terminal's buffer, blank rows below the last text left out, or null
+    /// when the terminal can't be read.
+    /// </summary>
+    internal static string[]? LastRows(IntPtr terminal, int count)
+    {
+        try
+        {
+            var element = AutomationElement.FromHandle(terminal);
+            if (!element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
+            var range = ((TextPattern)pattern).DocumentRange.Clone();
+            range.MoveEndpointByRange(TextPatternRangeEndpoint.Start, range, TextPatternRangeEndpoint.End);
+            range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Line, -count);
+            var rows = range.GetText(-1).Replace("\r\n", "\n").Split('\n');
+            int end = rows.Length;
+            while (end > 0 && string.IsNullOrWhiteSpace(rows[end - 1])) end--;
+            return rows[..end];
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or ArgumentException
+                                       or COMException or TimeoutException)
+        {
+            return null;
+        }
+    }
+
     private static string Row(TextPatternRange range) => range.GetText(-1).TrimEnd('\r', '\n');
 
     private static bool Full(string row, int columns) => columns > 0 && row.Length >= columns && row[^1] != ' ';

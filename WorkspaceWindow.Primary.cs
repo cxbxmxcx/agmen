@@ -184,14 +184,15 @@ public partial class WorkspaceWindow
 
     /// <summary>
     /// After each poll: tell parents about turns their messages started that are now over,
-    /// then type whatever is queued and safe to type.
+    /// then type whatever is queued and safe to type. A message held only because the user
+    /// pressed keys in that tab goes once its input box is seen to be empty.
     /// </summary>
     private void PumpMessages()
     {
         foreach (var tab in _tabs.ToList())
             if (tab.TakeTurnReport() is { } report) ReportFinishedTurn(tab, report.Message, report.Outcome);
         foreach (var tab in _tabs.ToList())
-            tab.TryDeliver();
+            if (!tab.TryDeliver()) tab.CheckDraft();
     }
 
     /// <summary>

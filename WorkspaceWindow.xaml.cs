@@ -984,11 +984,14 @@ public partial class WorkspaceWindow : Window
     /// Remember that the user may have text half-typed in this tab, so Agmen doesn't type a
     /// queued message into the middle of it. Enter sends what was typed, or runs a command such
     /// as /model, so the prompt is empty again; with Shift, Ctrl or Alt it only adds a line.
-    /// Modifiers and Esc change nothing.
+    /// Modifiers, Esc, Page Up and Down, Home and End, Insert and the function keys add no text.
+    /// Whatever a key did, a held message still goes once the prompt is seen to be empty
+    /// (<see cref="HostedTab.CheckDraft"/>).
     /// </summary>
     private static void NoteTyping(HostedTab tab, int vk, bool newLine)
     {
-        if (vk is VK_SHIFT or VK_CONTROL or VK_MENU or 0x14 or 0x5B or 0x5C or (>= 0xA0 and <= 0xA5) or 0x1B)
+        if (vk is VK_SHIFT or VK_CONTROL or VK_MENU or 0x14 or 0x5B or 0x5C or (>= 0xA0 and <= 0xA5) or 0x1B
+            or (>= 0x21 and <= 0x24) or 0x2D or (>= 0x70 and <= 0x87))
             return;
         bool submitted = vk == 0x0D && !newLine;
         tab.NoteUserKey(clearsInput: submitted, submitted: submitted);
