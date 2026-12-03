@@ -215,6 +215,10 @@ public partial class MainWindow : Window
             var failure = $"{ex.GetType().Name}: {ex.Message}";
             if (failure != _lastRefreshFailure) Log.Write($"sessions: refresh failed: {failure}\n{ex.StackTrace}");
             _lastRefreshFailure = failure;
+            // Even then, a new conversation must be saved under its own id, or a restart or
+            // History would start it over.
+            try { if (_workspace.LearnSessionIds()) _workspace.RequestSave(); }
+            catch (Exception inner) { Log.Write($"sessions: couldn't read session ids: {inner.Message}"); }
         }
         finally { _refreshing = false; }
     }

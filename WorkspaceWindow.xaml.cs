@@ -596,6 +596,8 @@ public partial class WorkspaceWindow : Window
             : null;
         if (question is not null && !Confirm(question, tab.IsPrimary ? "Close the primary session" : "Close tab")) return;
         if (tab.IsPrimary) RememberPrimarySession(tab);
+        // Before the processes stop: a session that hasn't been matched yet still says which it is.
+        foreach (var t in below.Prepend(tab)) t.LearnSessionId();
 
         // Closed sessions go into the history with their place in the tree, to be reopened later:
         // the primary too, so it can come back with the sessions under it.
@@ -764,7 +766,11 @@ public partial class WorkspaceWindow : Window
                                      && (state is { TurnsCompleted: > 0 } && state.StartedAt == tab.StartedAt
                                          || AgentMonitor.Trusts(tab.Agent, tab.Cwd));
             }
-            else tab.Refresh();
+            else
+            {
+                tab.LearnSessionId();
+                tab.Refresh();
+            }
             if (tab.TakeTrustQuestion()) alert ??= "trust";
             if (!Same(idBefore, tab.SessionId) || stateBefore != tab.State) changed = true;
             // Not the user's turn while work the session started is still going on: sessions under
@@ -1180,6 +1186,17 @@ public partial class WorkspaceWindow : Window
 
     // ----------------------------------------------------------- persistence and shutdown
 
+    /// <summary>
+    /// Give every new Claude conversation its session id from Claude Code's registry, without
+    /// waiting for the session poll. Returns whether any tab learned one.
+    /// </summary>
+    internal bool LearnSessionIds()
+    {
+        bool learned = false;
+        foreach (var tab in _tabs) learned |= tab.LearnSessionId();
+        return learned;
+    }
+
     internal void RequestSave()
     {
         _saveTimer.Stop();
@@ -1190,6 +1207,7 @@ public partial class WorkspaceWindow : Window
     public void SaveNow()
     {
         _saveTimer.Stop();
+        LearnSessionIds();
         foreach (var tab in _tabs) RememberNativeHandoff(tab);
         _state.Tabs = _tabs.Select(t => new SavedTab(
             t.Id, t.Cwd, t.SessionId, t.IsPrimary ? null : t.Title, t.IsEnded, t.HasCategory ? t.Category.ToString() : null,

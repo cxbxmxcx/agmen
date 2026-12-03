@@ -35,8 +35,17 @@ public sealed class SessionMonitor
         {
             SessionInfo? info = TryParseRegistryFile(file);
             if (info is null || !IsProcessAlive(info) || include?.Invoke(info) == false) continue;
-            EnrichWithUsage(info);
-            (info.GitBranch, info.GitCommit) = GitInfoReader.Read(info.Cwd);
+            // The session still counts without its usage or branch: tabs learn their session ids
+            // from this list, and a tab that never does can't be resumed or reopened.
+            try
+            {
+                EnrichWithUsage(info);
+                (info.GitBranch, info.GitCommit) = GitInfoReader.Read(info.Cwd);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Log.Write($"sessions: couldn't add details for {info.SessionId}: {ex.GetType().Name}: {ex.Message}");
+            }
             result.Add(info);
         }
 
@@ -72,6 +81,22 @@ public sealed class SessionMonitor
                 ids.Add(info.SessionId);
         }
         return ids;
+    }
+
+    /// <summary>
+    /// The session a running Claude Code process registered, read from that process's own
+    /// registry file. Null until it registers, or when the process has gone.
+    /// </summary>
+    public static string? RegisteredSessionId(int pid) => RegisteredSessionId(pid,
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "sessions"));
+
+    internal static string? RegisteredSessionId(int pid, string sessionsDir)
+    {
+        if (pid <= 0) return null;
+        var path = Path.Combine(sessionsDir, pid + ".json");
+        if (!File.Exists(path)) return null;
+        var info = TryParseRegistryFile(path);
+        return info is not null && info.Pid == pid && info.SessionId.Length > 0 && IsProcessAlive(info) ? info.SessionId : null;
     }
 
     /// <summary>

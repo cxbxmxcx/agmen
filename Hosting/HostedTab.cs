@@ -92,6 +92,20 @@ public sealed class HostedTab : INotifyPropertyChanged
         if (state.Transcript != null) ConfirmedTranscript = state.Transcript;
     }
 
+    /// <summary>
+    /// A Claude tab that started a new conversation, such as a fork, knows its session id only
+    /// once Claude Code registers it. Read the process's own registry file, so that saving,
+    /// closing and History keep the conversation even when the regular session poll fails.
+    /// </summary>
+    internal bool LearnSessionId()
+    {
+        if (Agent != AgentKind.Claude || SessionId is not null || !IsRunning) return false;
+        if (SessionMonitor.RegisteredSessionId(CurrentPid) is not { } id || !RegisterNativeSession(id)) return false;
+        SessionId = id;
+        Log.Write($"tab {ShortId}: running session {id}, read from its registry file");
+        return true;
+    }
+
     private string? _registeredId;
 
     private bool RegisterNativeSession(string id)
