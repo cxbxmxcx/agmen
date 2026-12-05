@@ -19,7 +19,7 @@ namespace Agmen.Orchestration;
 /// the primary also keeps a read-only overview of every session. Calls arrive on pipe threads;
 /// anything that touches tabs runs on the UI thread.
 /// </summary>
-public sealed class Orchestrator
+public sealed partial class Orchestrator
 {
     private const int StartsPerHour = 12;
     private const int MaxQueued = 10;
@@ -71,6 +71,13 @@ public sealed class Orchestrator
                 "read_session" => await ReadAsync(() => Resolve(Str(args, "session")), args),
                 "focus_session" => await OnUi(() => FocusSession(args)),
                 "notify" => await OnUi(() => Notify(args)),
+                "list_skills" => await OnUi(() => ListSkills(from)),
+                "read_skill" => await OnUi(() => ReadSkill(from, args)),
+                "workflow_status" => await OnUi(() => WorkflowStatus()),
+                "report_stage" => await OnUi(() => ReportStage(ActiveCaller(), args)),
+                "start_workflow" => await OnUi(() => StartWorkflow(args)),
+                "advance_workflow" => await OnUi(() => AdvanceWorkflow(args)),
+                "create_worktree" => await CreateWorktreeAsync(args),
                 _ => throw new ToolError($"Agmen has no tool called '{tool}'."),
             };
             Log.Write($"tools: {who} {tool} ({watch.ElapsedMilliseconds} ms)");
@@ -124,7 +131,13 @@ public sealed class Orchestrator
         tab?.NoteToolServer();
         var role = tab is null ? "none" : tab.IsPrimary ? "primary" : "tab";
         Log.Write($"tool server: {role}{(tab is null ? "" : $" for {tab.Title} ({AgentProfiles.DisplayName(tab.Agent)})")}");
-        return new JsonObject { ["ok"] = true, ["role"] = role, ["text"] = role };
+        var plugin = tab is null ? null : WorkspaceWindow.ActivePlugin;
+        return new JsonObject
+        {
+            ["ok"] = true, ["role"] = role, ["text"] = role,
+            ["plugin"] = plugin is not null,
+            ["worktrees"] = plugin?.Capabilities.Contains("worktrees") == true,
+        };
     }
 
     /// <summary>A signal from an agent CLI, such as a finished turn, passed to the agent monitor for its tab.</summary>
@@ -327,6 +340,7 @@ public sealed class Orchestrator
         else if (!AgentSettings.Efforts(agent).Contains(effort))
             throw new ToolError($"{AgentProfiles.DisplayName(agent)} takes these efforts: {string.Join(", ", AgentSettings.Efforts(agent))}.");
 
+        var role = PluginRoleFor(Str(args, "role"), agent);
         var folder = FolderOf(Str(args, "folder"));
         if (resume is not null)
         {
@@ -355,6 +369,8 @@ public sealed class Orchestrator
         var first = string.IsNullOrEmpty(message)
             ? null
             : $"{FromParent(parentName)}{message}\n\n{AgentGuide.ChildFooter(name, parentName)}";
+        // A child in a plugin role learns its part first: its instructions, and the skills it can load.
+        if (role is not null && resume is null) first = RoleBriefing(role) + (first is null ? "" : "\n\n" + first);
         HostedTab tab;
         if (inherit)
         {
@@ -365,6 +381,7 @@ public sealed class Orchestrator
         else tab = _ws.OpenChild(parent, agent, folder, name, first, resume, model: model, effort: effort);
         starts.Add(DateTime.UtcNow);
         if (color is { } category) _ws.SetCategory(tab, category);
+        if (role is not null) JoinWorkflow(tab, role);
 
         var trust = agent != AgentKind.Claude || (first is null && tab.HandoffId is null) || ClaudeConfig.IsTrusted(folder) ? ""
             : ClaudeConfig.IsHome(folder)
@@ -386,6 +403,7 @@ public sealed class Orchestrator
                + (first is null
                    ? ". You gave it no first task. Send the task with message_child. "
                    : ", with your task. Agmen tells you when it finishes the turn your task starts. ")
+               + (role is null ? "" : $"Its role is {role.Name}, and it has a lane in the Workflow tab. ")
                + "It takes a few seconds to start; list_children shows its status." + renamed + trust;
     }
 

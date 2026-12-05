@@ -14,7 +14,7 @@ namespace Agmen.Hosting;
 public sealed record SavedTab(Guid Id, string Cwd, string? SessionId, string? Title, bool Ended, string? Category = null,
                              bool IsPrimary = false, string? Note = null, string? Agent = null,
                              Guid? ParentId = null, bool Collapsed = false, string? Model = null, string? Effort = null,
-                             Guid? HandoffId = null);
+                             Guid? HandoffId = null, string? Role = null);
 public sealed record SavedBounds(double Left, double Top, double Width, double Height, bool Maximized);
 public sealed record NativeHandoff(Guid HistoryId, Guid? ParentId);
 
@@ -39,6 +39,10 @@ public sealed class WorkspaceState
     public Dictionary<string, string>? PrimarySessions { get; set; }
     public Dictionary<string, Guid>? PrimaryHandoffs { get; set; }
     public Dictionary<string, NativeHandoff>? NativeHandoffs { get; set; }
+    /// <summary>The id of the plugin this workspace runs, if any.</summary>
+    public string? Plugin { get; set; }
+    /// <summary>The plugin workflow's latest run.</summary>
+    public Agmen.Plugins.WorkflowRun? Workflow { get; set; }
 
     internal void RememberNativeHandoff(HostedTab tab)
     {

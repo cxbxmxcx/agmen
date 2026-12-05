@@ -121,6 +121,18 @@
                                Foreground="{StaticResource TextPrimary}"/>
                 </DockPanel>
             </Button>
+            <!-- The Workflow tab, in a workspace with a plugin: its stages and sessions in place of a terminal -->
+            <Button x:Name="WorkflowTab" DockPanel.Dock="Top" Margin="8,0,8,8" Cursor="Hand" Click="OnWorkflowTabClick"
+                    FocusVisualStyle="{x:Null}" Visibility="Collapsed" Template="{Binding Template, ElementName=HistoryTab}">
+                <DockPanel>
+                    <TextBlock x:Name="WorkflowTabStage" DockPanel.Dock="Right" FontSize="11" Margin="8,0,0,0"
+                               Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="WorkflowTabIcon" DockPanel.Dock="Left" FontFamily="Segoe UI Emoji" FontSize="12"
+                               Margin="0,0,8,0" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="WorkflowTabTitle" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                               Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+            </Button>
             <TextBlock x:Name="SidebarFooter" DockPanel.Dock="Bottom" Margin="12,6,12,10" FontSize="11"
                        Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
             <!-- No type-to-select: with the list focused, typed letters would jump between cards. -->
@@ -138,6 +150,7 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
+                                <RowDefinition/>
                                 <RowDefinition/>
                                 <RowDefinition/>
                                 <RowDefinition/>
@@ -237,27 +250,33 @@
                             <Button Grid.Row="1" Grid.Column="2" Content="&#x2715;" Style="{StaticResource GlyphButton}"
                                     Margin="8,2,0,0" ToolTip="Close tab" Click="OnCardCloseClick"/>
 
+                            <!-- The session's part in the workspace plugin's workflow: its role and skills -->
+                            <TextBlock x:Name="RoleLine" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
+                                       Text="{Binding RoleLine}" FontSize="11" Margin="0,3,0,0"
+                                       FontFamily="Segoe UI Emoji, Segoe UI" Foreground="#FFC7B8F0"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding RoleLine}" Visibility="Collapsed"/>
+
                             <!-- What still goes on for the session: sessions under it, a background command -->
-                            <TextBlock x:Name="ActivityLine" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
+                            <TextBlock x:Name="ActivityLine" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2"
                                        Text="{Binding ActivityText}" FontSize="11" Margin="0,3,0,0"
                                        Foreground="#FFE8C07A" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
 
                             <!-- A Kimi Code or Antigravity session that started while its agent wasn't connected to this copy -->
-                            <TextBlock x:Name="ToolsLine" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2"
+                            <TextBlock x:Name="ToolsLine" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2"
                                        Text="No Agmen tools" FontSize="11" FontWeight="SemiBold" Margin="0,3,0,0"
                                        Foreground="#FFFF9F5A" TextTrimming="CharacterEllipsis"
                                        ToolTip="{Binding ToolsMissingTooltip}" Visibility="Collapsed"/>
 
-                            <TextBlock x:Name="Branch" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2"
+                            <TextBlock x:Name="Branch" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2"
                                        Text="{Binding BranchText}" FontSize="11" Margin="0,3,0,0"
                                        Foreground="#FF8FBCA8" TextTrimming="CharacterEllipsis"/>
 
-                            <TextBlock x:Name="NoteLine" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2"
+                            <TextBlock x:Name="NoteLine" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2"
                                        local:LinkText.Folder="{Binding Cwd}" local:LinkText.Text="{Binding Note}"
                                        FontSize="11" Margin="0,3,0,0" FontStyle="Italic"
                                        Foreground="#FFB7B7C9" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
 
-                            <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,1">
+                            <StackPanel Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,1">
                                 <ProgressBar Style="{StaticResource ThinBar}"
                                              Value="{Binding Session.ContextPercent, Mode=OneWay, FallbackValue=0}"
                                              Foreground="{Binding Session.CtxBarBrush, FallbackValue={StaticResource AccentIdle}}"
@@ -274,6 +293,9 @@
                             </DataTrigger>
                             <DataTrigger Binding="{Binding HasToolsMissing}" Value="True">
                                 <Setter TargetName="ToolsLine" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding HasRoleLine}" Value="True">
+                                <Setter TargetName="RoleLine" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding HasActivity}" Value="True">
                                 <Setter TargetName="ActivityLine" Property="Visibility" Value="Visible"/>
@@ -358,6 +380,7 @@
                 <Grid x:Name="TerminalHost"/>
                 <!-- In the terminal's place while the History tab is selected: every terminal is hidden then -->
                 <local:HistoryView x:Name="HistoryPage" Visibility="Collapsed"/>
+                <local:WorkflowView x:Name="WorkflowPage" Visibility="Collapsed"/>
                 <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center">
                     <TextBlock Text="No sessions open" FontSize="18" FontWeight="SemiBold"
                                Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center"/>

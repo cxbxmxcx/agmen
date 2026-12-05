@@ -39,12 +39,12 @@ public static class PrimarySetup
         + " Introduce yourself to the user in two lines.";
 
     /// <summary>Write the folder's files and return the extra arguments a Claude Code primary needs; the other agents need none.</summary>
-    public static IReadOnlyList<string> Prepare(AgentKind agent)
+    public static IReadOnlyList<string> Prepare(AgentKind agent, Plugins.WorkspacePlugin? plugin = null)
     {
         Directory.CreateDirectory(Path.Combine(Folder, ".agmen"));
         if (!File.Exists(NotesPath)) File.WriteAllText(NotesPath, NotesTemplate);
-        WriteManaged(Path.Combine(Folder, InstructionsFile(agent)), Instructions(agent));
-        Log.Write($"primary: prepared {Folder} for {AgentProfiles.DisplayName(agent)}");
+        WriteManaged(Path.Combine(Folder, InstructionsFile(agent)), Instructions(agent) + PluginSection(plugin));
+        Log.Write($"primary: prepared {Folder} for {AgentProfiles.DisplayName(agent)}{(plugin is null ? "" : $" with {plugin.Name}")}");
         if (agent != AgentKind.Claude) return Array.Empty<string>();
 
         // Only the Agmen tools: the primary directs sessions and does no work of its own, so it
@@ -79,6 +79,51 @@ public static class PrimarySetup
                 ? $" Use `message_child` rather than `SendMessage` for your children, so messages show in Agmen and reach every agent. Your session name is `{SessionName}`."
                 : "")
             .Replace("{NOTES}", notes);
+    }
+
+    /// <summary>
+    /// In a workspace with a plugin, the primary also runs the plugin's workflow: its procedure,
+    /// its roles and stages, and the tools for them.
+    /// </summary>
+    internal static string PluginSection(Plugins.WorkspacePlugin? plugin)
+    {
+        if (plugin is null) return "";
+        var tools = new List<string>
+        {
+            "| `start_workflow` | Start a run, at the first stage |",
+            "| `workflow_status` | See the stages, the current one, and what each session reported |",
+            "| `advance_workflow` | Move the run to another stage; one after an approval stage waits for the user |",
+            "| `report_stage` | Report your own stages: working, done, failed or blocked, with a note |",
+            "| `list_skills`, `read_skill` | See the plugin's roles and skills, and load a skill |",
+        };
+        if (plugin.Capabilities.Contains("worktrees"))
+            tools.Add("| `create_worktree` | Give a child its own git worktree, so children working at once never collide |");
+        var lines = new List<string>
+        {
+            "",
+            $"## Workspace plugin: {plugin.Name}",
+            "",
+            "This workspace runs a plugin. Its workflow is yours to run: start a run when the user gives you work for it, "
+            + "start children in its roles, and move the run from stage to stage. The user follows it in Agmen's Workflow tab.",
+            "",
+            "| Tool | Use it to |",
+            "|---|---|",
+        };
+        lines.AddRange(tools);
+        lines.Add("");
+        lines.Add("Start a child in a role with `spawn_child` and `role`: Agmen gives it the role's instructions and skills, and a lane in the Workflow tab.");
+        lines.Add("");
+        lines.Add("Roles: " + string.Join("; ", plugin.Roles.Select(r => $"`{r.Id}` ({r.Name})")) + ".");
+        lines.Add("");
+        lines.Add("Stages: " + string.Join(" → ", plugin.Stages.Select(s => $"`{s.Id}`" + (s.Approval ? " (the user approves)" : ""))) + ".");
+        if (plugin.PrimaryInstructions.Length > 0)
+        {
+            lines.Add("");
+            lines.Add("### The plugin's procedure");
+            lines.Add("");
+            lines.Add(plugin.PrimaryInstructions);
+        }
+        return string.Join("\n", lines) + "\n";
     }
 
     private static void WriteMcpConfig()

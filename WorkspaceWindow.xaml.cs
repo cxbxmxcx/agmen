@@ -56,6 +56,7 @@ public partial class WorkspaceWindow : Window
         ApplyBounds(_state.Bounds);
         InitPrimary();
         InitHistory();
+        InitPlugin();
         InitLinks();
 
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
@@ -291,6 +292,8 @@ public partial class WorkspaceWindow : Window
             tab.IsCollapsed = saved.Collapsed;
             tab.LaunchModel = saved.Model;
             tab.LaunchEffort = saved.Effort;
+            tab.PluginRole = saved.Role;
+            ShowRole(tab);
             if (tab.IsPrimary) _tabs.Insert(0, tab);
             else _tabs.Add(tab);
             // Only Claude Code keeps a registry that says whether a conversation is open somewhere else.
@@ -480,7 +483,7 @@ public partial class WorkspaceWindow : Window
     private static void PrepareAgent(HostedTab tab)
     {
         if (tab.HandoffId.HasValue) RequireHandoffTarget(tab.Agent, tab.Cwd);
-        if (tab.IsPrimary) tab.ExtraArgs = Agmen.Orchestration.PrimarySetup.Prepare(tab.Agent);
+        if (tab.IsPrimary) tab.ExtraArgs = Agmen.Orchestration.PrimarySetup.Prepare(tab.Agent, ActivePlugin);
         else if (tab.Agent == AgentKind.Claude)
             tab.ExtraArgs = new[]
             {
@@ -614,7 +617,7 @@ public partial class WorkspaceWindow : Window
         RefreshTree();
         // Closing a card from the sidebar while History shows leaves History showing.
         var next = _tabs.Skip(Math.Min(index, Math.Max(0, _tabs.Count - 1))).Concat(_tabs.Reverse()).FirstOrDefault(t => !t.HiddenByCollapse);
-        if (next is not null && !_historyShown) Select(next);
+        if (next is not null && !PageShown) Select(next);
         UpdateChrome();
         RequestSave();
         SessionHistory.Record(closed);
@@ -634,9 +637,10 @@ public partial class WorkspaceWindow : Window
     /// <summary>Ctrl+Tab and Ctrl+Shift+Tab step through the cards that are showing, skipping folded ones.</summary>
     private void CycleTab(int direction)
     {
-        if (_historyShown)
+        if (_historyShown || _workflowShown)
         {
-            HideHistory();
+            if (_historyShown) HideHistory();
+            else HideWorkflow();
             return;
         }
         var visible = _tabs.Where(t => !t.HiddenByCollapse).ToList();
@@ -654,7 +658,7 @@ public partial class WorkspaceWindow : Window
     private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var selected = SelectedTab;
-        if (selected is not null && _historyShown) LeaveHistory();
+        if (selected is not null && PageShown) LeavePages();
         foreach (var t in _tabs)
             if (t.Terminal is { } ctl) ctl.Visibility = t == selected ? Visibility.Visible : Visibility.Hidden;
         if (selected is not null && IsActive) selected.NeedsAttention = false;
@@ -808,9 +812,20 @@ public partial class WorkspaceWindow : Window
     private void UpdateChrome()
     {
         var tab = SelectedTab;
-        EmptyState.Visibility = _tabs.Count == 0 && !_historyShown ? Visibility.Visible : Visibility.Collapsed;
+        EmptyState.Visibility = _tabs.Count == 0 && !PageShown ? Visibility.Visible : Visibility.Collapsed;
         UpdateFooter();
         UpdateHistoryTab();
+        UpdateWorkflowTab();
+        if (_workflowShown)
+        {
+            HeaderTitle.Text = Run?.Title ?? ActivePlugin?.Name ?? "Workflow";
+            HeaderTitle.Foreground = TabCategories.DefaultText;
+            HeaderCategory.Visibility = Visibility.Collapsed;
+            SetHeaderDetail(ActivePlugin is { } p ? $"{p.Label} workflow   ·   Esc goes back" : "", null);
+            RestartButton.Visibility = CloseTabButton.Visibility = Visibility.Collapsed;
+            UpdateStatusBar(null);
+            return;
+        }
         if (_historyShown)
         {
             HeaderTitle.Text = "Session history";
@@ -1212,7 +1227,7 @@ public partial class WorkspaceWindow : Window
         _state.Tabs = _tabs.Select(t => new SavedTab(
             t.Id, t.Cwd, t.SessionId, t.IsPrimary ? null : t.Title, t.IsEnded, t.HasCategory ? t.Category.ToString() : null,
             t.IsPrimary, t.HasNote ? t.Note : null, t.Agent == AgentKind.Claude ? null : AgentProfiles.Id(t.Agent),
-            t.ParentId, t.IsCollapsed, t.LaunchModel, t.LaunchEffort, t.HandoffId)).ToList();
+            t.ParentId, t.IsCollapsed, t.LaunchModel, t.LaunchEffort, t.HandoffId, t.PluginRole)).ToList();
         if (Primary is { } primary)
         {
             RememberPrimarySession(primary);

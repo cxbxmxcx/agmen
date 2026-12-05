@@ -1054,6 +1054,31 @@ public sealed class HostedTab : INotifyPropertyChanged
         : !string.IsNullOrEmpty(KnownTitle) ? KnownTitle : FolderLeaf;
 
     /// <summary>The agent's short name on the card, in its own color.</summary>
+    private string? _role;
+    private string _roleLine = "";
+
+    /// <summary>The plugin role this session plays in the workspace's workflow, if any.</summary>
+    public string? PluginRole
+    {
+        get => _role;
+        set { _role = value; Raise(); }
+    }
+
+    /// <summary>The card's role line: the role's icon and name, and the skills it brings.</summary>
+    public string RoleLine
+    {
+        get => _roleLine;
+        set
+        {
+            if (_roleLine == value) return;
+            _roleLine = value;
+            Raise();
+            Raise(nameof(HasRoleLine));
+        }
+    }
+
+    public bool HasRoleLine => _roleLine.Length > 0;
+
     public string AgentLabel => AgentProfiles.ShortName(Agent);
     public Brush AgentBrush => AgentProfiles.BadgeBrush(Agent);
     public Visibility AgentBadgeVisibility => Visibility.Visible;

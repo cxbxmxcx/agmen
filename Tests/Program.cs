@@ -44,6 +44,7 @@ internal static class Program
             RestoreLookupChecks.Run();
             RegistryLookupChecks.Run();
             PromptInputChecks.Run();
+            PluginChecks.Run();
             WorkspaceChecks.Run();
             SharingChecks.Run();
             IdentityChecks.Run();

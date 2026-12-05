@@ -49,10 +49,16 @@ public partial class WorkspaceWindow
     /// <summary>Select the History tab, from the sidebar or Ctrl+Shift+H, without bringing the window forward.</summary>
     internal void SelectHistory()
     {
+        if (_workflowShown)
+        {
+            var before = _beforeWorkflow;
+            LeaveWorkflow();
+            _beforeHistory = before;
+        }
         if (!_historyShown)
         {
             _historyShown = true;
-            _beforeHistory = SelectedTab;
+            _beforeHistory = SelectedTab ?? _beforeHistory;
             // The History tab is the selected tab now: no terminal shows, and no session's shortcuts apply.
             TabList.SelectedItem = null;
             HistoryPage.Visibility = Visibility.Visible;

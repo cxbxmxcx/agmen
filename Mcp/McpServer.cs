@@ -20,6 +20,8 @@ public static class McpServer
     private static StreamWriter? _out;
     /// <summary>"primary", "tab" or "none", asked of Agmen when the session connects.</summary>
     private static string _role = "none";
+    /// <summary>What the workspace's plugin adds, told with the role.</summary>
+    private static McpTools.Features _features = McpTools.Features.None;
 
     public static int Run()
     {
@@ -58,7 +60,7 @@ public static class McpServer
             switch (method)
             {
                 case "initialize":
-                    _role = AskRole(hosted, parameters["clientInfo"]);
+                    (_role, _features) = AskRole(hosted, parameters["clientInfo"]);
                     if (ProbeLog.Enabled && !hosted)
                         ProbeLog.Write(new JsonObject
                         {
@@ -72,7 +74,7 @@ public static class McpServer
                     Send(Result(id, new JsonObject()));
                     break;
                 case "tools/list":
-                    Send(Result(id, new JsonObject { ["tools"] = McpTools.Catalog(_role) }));
+                    Send(Result(id, new JsonObject { ["tools"] = McpTools.Catalog(_role, _features) }));
                     break;
                 case "tools/call":
                     inFlight.RemoveAll(t => t.IsCompleted);
@@ -94,16 +96,17 @@ public static class McpServer
     /// config, so it also starts in their sessions outside Agmen; with no Agmen above it in the
     /// process tree it is "none" at once, and offers no tools.
     /// </summary>
-    private static string AskRole(bool hosted, JsonNode? client)
+    private static (string, McpTools.Features) AskRole(bool hosted, JsonNode? client)
     {
-        if (!hosted) return "none";
+        if (!hosted) return ("none", McpTools.Features.None);
         try
         {
             var answer = ControlChannel.CallHostAsync("agmen:role", new JsonObject { ["client"] = client?.DeepClone() }, TimeSpan.FromSeconds(5))
                 .GetAwaiter().GetResult();
-            return Str(answer["role"]) ?? "none";
+            static bool Flag(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+            return (Str(answer["role"]) ?? "none", new McpTools.Features(Flag(answer["plugin"]), Flag(answer["worktrees"])));
         }
-        catch (Exception) { return "none"; }
+        catch (Exception) { return ("none", McpTools.Features.None); }
     }
 
     private static JsonObject Initialize(JsonObject parameters)
@@ -116,7 +119,7 @@ public static class McpServer
             ["protocolVersion"] = version,
             ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
             ["serverInfo"] = new JsonObject { ["name"] = "agmen", ["title"] = "Agmen", ["version"] = appVersion },
-            ["instructions"] = McpTools.InstructionsFor(_role),
+            ["instructions"] = McpTools.InstructionsFor(_role, _features),
         };
     }
 
@@ -125,7 +128,7 @@ public static class McpServer
         var name = Str(parameters["name"]) ?? "";
         var args = parameters["arguments"] as JsonObject ?? new JsonObject();
         JsonObject result;
-        if (!McpTools.Allowed(_role, name))
+        if (!McpTools.Allowed(_role, name, _features))
             result = ToolResult(McpTools.Names.Contains(name)
                 ? $"'{name}' isn't available to this session."
                 : $"Agmen has no tool called '{name}'.", isError: true);

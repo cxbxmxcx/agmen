@@ -49,6 +49,7 @@ public partial class WorkspaceWindow
         var create = new MenuItem { Header = "New workspace…" };
         create.Click += (_, _) => NewNamedWorkspace();
         menu.Items.Add(create);
+        menu.Items.Add(PluginMenu());
         menu.Items.Add(new Separator());
         foreach (string name in WorkspaceNames())
         {

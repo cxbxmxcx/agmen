@@ -28,11 +28,27 @@ public static class McpTools
     public const string OutsideInstructions =
         "This session isn't running inside Agmen, so Agmen's tools aren't available here.";
 
-    /// <summary>Tools only the primary gets: its read-only overview of every session, and notifications.</summary>
+    public const string PluginInstructions =
+        " This workspace runs a plugin with a workflow. list_skills shows the skills for your part in it and read_skill " +
+        "loads one; workflow_status shows the run, and report_stage tells it how your part of the current stage is going.";
+
+    /// <summary>Tools only the primary gets: its read-only overview of every session, notifications, and running the workflow.</summary>
     public static readonly HashSet<string> PrimaryOnly = new(StringComparer.Ordinal)
     {
-        "list_sessions", "read_session", "focus_session", "notify",
+        "list_sessions", "read_session", "focus_session", "notify", "start_workflow", "advance_workflow", "create_worktree",
     };
+
+    /// <summary>Tools that exist only in a workspace with a plugin.</summary>
+    public static readonly HashSet<string> PluginOnly = new(StringComparer.Ordinal)
+    {
+        "list_skills", "read_skill", "workflow_status", "report_stage", "start_workflow", "advance_workflow", "create_worktree",
+    };
+
+    /// <summary>What the workspace adds to the tools: a plugin, and whether it may make git worktrees.</summary>
+    public sealed record Features(bool Plugin, bool Worktrees)
+    {
+        public static readonly Features None = new(false, false);
+    }
 
     private const string Colors = """["bug", "planning", "execution", "ready", "none"]""";
     private const string Agents = """["claude", "codex", "kimi", "antigravity"]""";
@@ -220,6 +236,81 @@ public static class McpTools
           },
           "required": ["message"]
         }
+      },
+      {
+        "name": "list_skills",
+        "title": "List your skills",
+        "description": "List the skills this workspace's plugin gives you for your part in its workflow, each with what it's for. Load one with read_skill before you use it.",
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+        "annotations": { "readOnlyHint": true }
+      },
+      {
+        "name": "read_skill",
+        "title": "Read a skill",
+        "description": "Read one of your skills from list_skills: its instructions, and the other files it comes with. Pass file to read one of those files.",
+        "inputSchema": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "description": "The skill's name from list_skills." },
+            "file": { "type": "string", "description": "A file in the skill's folder, as read_skill lists it. Default: the skill's instructions." }
+          },
+          "required": ["name"]
+        },
+        "annotations": { "readOnlyHint": true }
+      },
+      {
+        "name": "workflow_status",
+        "title": "Show the workflow",
+        "description": "Show the plugin's workflow: its stages, the current stage, which stages wait for the user's approval, and what each session reported.",
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+        "annotations": { "readOnlyHint": true }
+      },
+      {
+        "name": "report_stage",
+        "title": "Report your stage",
+        "description": "Tell the workflow how your part of a stage stands, for the Workflow tab and the primary: working when you start, then done, failed or blocked, with a one-line note such as what changed and whether the tests pass.",
+        "inputSchema": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "state": { "type": "string", "enum": ["working", "done", "failed", "blocked"] },
+            "note": { "type": "string", "description": "One line, under 200 characters: the result, the numbers, or what blocks you." },
+            "stage": { "type": "string", "description": "The stage's id from workflow_status. Default: the current stage." }
+          },
+          "required": ["state"]
+        }
+      },
+      {
+        "name": "start_workflow",
+        "title": "Start a workflow run",
+        "description": "Start a new run of the plugin's workflow at its first stage, replacing any earlier run in the Workflow tab. Start one when the user gives you work for the workflow.",
+        "inputSchema": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "title": { "type": "string", "description": "What the run is for, in a few words." } },
+          "required": ["title"]
+        }
+      },
+      {
+        "name": "advance_workflow",
+        "title": "Move the workflow on",
+        "description": "Move the run to another stage. A stage after an approval stage waits until the user approves in the Workflow tab; Agmen tells you when they do.",
+        "inputSchema": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "stage": { "type": "string", "description": "The stage's id from workflow_status." } },
+          "required": ["stage"]
+        }
+      },
+      {
+        "name": "create_worktree",
+        "title": "Make a worktree",
+        "description": "Make a separate git worktree of a repository for one session, on a new branch from the repository's current commit, in the repository's .agmen-worktrees folder. Start that session with spawn_child in the folder this returns, so sessions working at once never touch each other's files. A worktree is reused by name, so use the same names each run.",
+        "inputSchema": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "repo": { "type": "string", "description": "The repository's folder." },
+            "name": { "type": "string", "description": "The worktree's name, such as claude, codex or antigravity: letters, digits, dots, dashes and underscores." }
+          },
+          "required": ["repo", "name"]
+        }
       }
     ]
     """.Replace("COLORS", Colors).Replace("AGENTS", Agents);
@@ -230,21 +321,37 @@ public static class McpTools
         Parsed.Select(t => t!["name"]!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Whether a session in this role may call the tool.</summary>
-    public static bool Allowed(string role, string tool) => role switch
+    public static bool Allowed(string role, string tool, Features? features = null)
     {
-        "primary" => Names.Contains(tool),
-        "tab" => Names.Contains(tool) && !PrimaryOnly.Contains(tool),
-        _ => false,
-    };
+        features ??= Features.None;
+        if (PluginOnly.Contains(tool) && !features.Plugin) return false;
+        if (tool == "create_worktree" && !features.Worktrees) return false;
+        return role switch
+        {
+            "primary" => Names.Contains(tool),
+            "tab" => Names.Contains(tool) && !PrimaryOnly.Contains(tool),
+            _ => false,
+        };
+    }
 
-    public static string InstructionsFor(string role) => role switch
+    public static string InstructionsFor(string role, Features? features = null) => role switch
     {
-        "primary" => PrimaryInstructions,
-        "tab" => TabInstructions,
+        "primary" => PrimaryInstructions + (features?.Plugin == true ? PluginInstructions : ""),
+        "tab" => TabInstructions + (features?.Plugin == true ? PluginInstructions : ""),
         _ => OutsideInstructions,
     };
 
     /// <summary>The tools for a role, as a fresh copy each time, because a JSON node can only belong to one parent.</summary>
-    public static JsonArray Catalog(string role) =>
-        new(Parsed.Where(t => Allowed(role, t!["name"]!.GetValue<string>())).Select(t => t!.DeepClone()).ToArray());
+    public static JsonArray Catalog(string role, Features? features = null)
+    {
+        var tools = Parsed.Where(t => Allowed(role, t!["name"]!.GetValue<string>(), features)).Select(t => t!.DeepClone()).ToArray();
+        // In a plugin workspace a child can be started in one of the plugin's roles.
+        if (features?.Plugin == true && tools.FirstOrDefault(t => t!["name"]!.GetValue<string>() == "spawn_child") is { } spawn)
+            spawn["inputSchema"]!["properties"]!.AsObject()["role"] = new JsonObject
+            {
+                ["type"] = "string",
+                ["description"] = "The child's role in this workspace's workflow, from workflow_status or list_skills. It gets that role's instructions and skills, and a lane in the Workflow tab.",
+            };
+        return new JsonArray(tools);
+    }
 }

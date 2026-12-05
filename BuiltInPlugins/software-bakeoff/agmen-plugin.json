@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "software-bakeoff",
+  "name": "Software bake-off",
+  "version": "0.1.0",
+  "icon": "⚖️",
+  "description": "Give Claude Code, Codex and Antigravity the same improvement to make, each in its own git worktree, have them review each other's work, and pick the result to keep.",
+  "capabilities": ["worktrees"],
+  "primary": {
+    "instructions": "primary.md",
+    "skills": ["write-brief", "scorecard"]
+  },
+  "roles": [
+    {
+      "id": "implementer",
+      "name": "Implementer",
+      "icon": "🛠️",
+      "instructions": "roles/implementer.md",
+      "skills": ["bakeoff-rules", "improve-code", "verify-change", "review-diff"],
+      "agents": ["claude", "codex", "antigravity"]
+    }
+  ],
+  "workflow": {
+    "stages": [
+      { "id": "scope", "name": "Scope", "description": "The primary settles the repository and the improvement, and writes the one brief every implementer gets." },
+      { "id": "implement", "name": "Implement", "role": "implementer", "description": "Each implementer makes the change in its own worktree, commits it, and reports what changed and whether the tests pass." },
+      { "id": "review", "name": "Cross-review", "role": "implementer", "description": "Each implementer reviews another one's branch and reports what it would block on." },
+      { "id": "compare", "name": "Compare", "description": "The primary scores the results side by side and recommends one." },
+      { "id": "pick", "name": "Pick", "approval": true, "choose": true, "description": "You choose whose result to keep." },
+      { "id": "land", "name": "Land", "description": "The primary tells you how to merge the chosen branch, and merges it locally only if you ask." }
+    ]
+  }
+}
