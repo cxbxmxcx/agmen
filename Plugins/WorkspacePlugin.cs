@@ -10,6 +10,8 @@ namespace Agmen.Plugins;
 public sealed record PluginSkill(string Name, string Description, string Folder)
 {
     public string File => Path.Combine(Folder, "SKILL.md");
+    /// <summary>The plugin's folder: skills live in its skills folder.</summary>
+    public string Root => Path.GetDirectoryName(Path.GetDirectoryName(Folder.TrimEnd('\\')))!;
 }
 
 /// <summary>A part a session plays in the plugin's workflow: what it is told, and which skills it gets.</summary>
@@ -21,10 +23,15 @@ public sealed record PluginRole(string Id, string Name, string Icon, string Inst
 
 /// <summary>
 /// One step of the workflow. A stage with a role is that role's work; one without is the
-/// primary's. An approval stage waits for the user; one that chooses also asks which session's
-/// result to take.
+/// primary's. An approval stage is the user's own: it waits for them, and one that chooses also
+/// asks which session's result to take. A stage with a gate is work that ends with the user's
+/// approval: the gate says what they approve, and the workflow can't move past it until they do.
 /// </summary>
-public sealed record PluginStage(string Id, string Name, string Description, string? Role, bool Approval, bool Choose);
+public sealed record PluginStage(string Id, string Name, string Description, string? Role, bool Approval, bool Choose, string Gate = "")
+{
+    /// <summary>Whether the workflow needs the user's approval before it moves past this stage.</summary>
+    public bool WaitsForUser => Approval || Gate.Length > 0;
+}
 
 public sealed class PluginError(string message) : Exception(message);
 
@@ -99,6 +106,7 @@ public sealed class WorkspacePlugin
         public string? Role { get; set; }
         public bool Approval { get; set; }
         public bool Choose { get; set; }
+        public string? Gate { get; set; }
     }
 
     private static readonly JsonSerializerOptions Options = new()
@@ -159,7 +167,7 @@ public sealed class WorkspacePlugin
             if (stages.Any(x => x.Id == s.Id)) throw new PluginError($"Two stages are called '{s.Id}'.");
             if (s.Role is not null && roles.All(r => r.Id != s.Role)) throw new PluginError($"Stage '{s.Id}' is for the role '{s.Role}', which the plugin doesn't define.");
             if (s.Choose && !s.Approval) throw new PluginError($"Stage '{s.Id}' chooses a result, so it must be an approval stage.");
-            stages.Add(new PluginStage(s.Id, string.IsNullOrWhiteSpace(s.Name) ? s.Id : s.Name.Trim(), s.Description?.Trim() ?? "", s.Role, s.Approval, s.Choose));
+            stages.Add(new PluginStage(s.Id, string.IsNullOrWhiteSpace(s.Name) ? s.Id : s.Name.Trim(), s.Description?.Trim() ?? "", s.Role, s.Approval, s.Choose, s.Gate?.Trim() ?? ""));
         }
         if (stages.Count == 0) throw new PluginError("The plugin's workflow needs at least one stage.");
 
@@ -201,21 +209,56 @@ public sealed class WorkspacePlugin
         var lines = text.Replace("\r\n", "\n").Split('\n');
         if (lines.Length == 0 || lines[0].Trim() != "---") return (null, text);
         var front = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string? key = null;
         for (int i = 1; i < lines.Length; i++)
         {
-            if (lines[i].Trim() == "---") return (front, string.Join("\n", lines.Skip(i + 1)).TrimStart('\n'));
-            int colon = lines[i].IndexOf(':');
-            if (colon > 0) front[lines[i][..colon].Trim()] = lines[i][(colon + 1)..].Trim().Trim('"');
+            var line = lines[i];
+            if (line.Trim() == "---")
+            {
+                foreach (var k in front.Keys.ToList()) front[k] = front[k].Trim().Trim('"');
+                return (front, string.Join("\n", lines.Skip(i + 1)).TrimStart('\n'));
+            }
+            // An indented line goes on with the key before it, as in YAML's "description: >" blocks.
+            if (key is not null && line.Length > 0 && char.IsWhiteSpace(line[0]))
+            {
+                front[key] = (front[key] + " " + line.Trim()).Trim();
+                continue;
+            }
+            int colon = line.IndexOf(':');
+            if (colon <= 0) { key = null; continue; }
+            key = line[..colon].Trim();
+            var value = line[(colon + 1)..].Trim();
+            front[key] = value is ">" or "|" or ">-" or "|-" or ">+" or "|+" ? "" : value;
         }
         return (null, text);
     }
 
+    /// <summary>
+    /// An instructions file's text, without a front matter block (so a Claude Code agent file
+    /// serves as a role's instructions), with the plugin's folder put in for its placeholders.
+    /// </summary>
     private static string InstructionsFrom(string folder, string? file, string owner)
     {
         if (string.IsNullOrWhiteSpace(file)) return "";
         var path = Inside(folder, file) ?? throw new PluginError($"{owner}'s instructions must be a file inside the plugin folder.");
         if (!File.Exists(path)) throw new PluginError($"{owner}'s instructions file {file} doesn't exist.");
-        return ReadText(path).Trim();
+        var text = ReadText(path);
+        var (front, body) = SplitFrontMatter(text);
+        return Expand(front is null ? text : body, folder).Trim();
+    }
+
+    /// <summary>
+    /// Put real folders in for the placeholders a plugin's text may use: ${AGMEN_PLUGIN_ROOT} and
+    /// ${CLAUDE_PLUGIN_ROOT} for the plugin's folder, and ${AGMEN_SKILL_DIR} and ${CLAUDE_SKILL_DIR}
+    /// for the skill's. A plugin written for Claude Code then works with every agent.
+    /// </summary>
+    public static string Expand(string text, string root, string? skillDir = null)
+    {
+        root = root.TrimEnd('\\');
+        text = text.Replace("${AGMEN_PLUGIN_ROOT}", root).Replace("${CLAUDE_PLUGIN_ROOT}", root);
+        if (skillDir is null) return text;
+        skillDir = skillDir.TrimEnd('\\');
+        return text.Replace("${AGMEN_SKILL_DIR}", skillDir).Replace("${CLAUDE_SKILL_DIR}", skillDir);
     }
 
     /// <summary>A path inside the folder, or null for one that leads out of it.</summary>
@@ -246,51 +289,179 @@ public sealed class WorkspacePlugin
         {
             var path = Inside(skill.Folder, file) ?? throw new PluginError("Name a file inside the skill's folder.");
             if (!File.Exists(path)) throw new PluginError($"The skill {skill.Name} has no file {file}.");
-            return $"# {skill.Name}: {Path.GetRelativePath(skill.Folder, path)}\n\n{ReadText(path)}";
+            var relative = Path.GetRelativePath(skill.Folder, path);
+            // Pictures, spreadsheets and large files are opened from disk, not passed through Agmen.
+            if (new FileInfo(path).Length > MaxText || !IsText(path))
+                return $"# {skill.Name}: {relative}\n\nThis file isn't text Agmen passes on. Open it at {path}";
+            return $"# {skill.Name}: {relative}\n\n{Expand(ReadText(path), skill.Root, skill.Folder)}";
         }
         var (_, body) = SplitFrontMatter(ReadText(skill.File));
         var others = Directory.EnumerateFiles(skill.Folder, "*", SearchOption.AllDirectories)
             .Select(p => Path.GetRelativePath(skill.Folder, p))
             .Where(p => !p.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
             .Order(StringComparer.OrdinalIgnoreCase).ToList();
-        return $"# Skill: {skill.Name}\n\n{body.Trim()}"
-               + (others.Count == 0 ? "" : $"\n\nFiles in this skill (read one with read_skill and file): {string.Join(", ", others)}");
+        return $"# Skill: {skill.Name}\n\nThis skill's folder is {skill.Folder}, in the plugin folder {skill.Root}. "
+               + "Relative paths in it start from the skill's folder unless it says otherwise.\n\n"
+               + Expand(body.Trim(), skill.Root, skill.Folder)
+               + (others.Count == 0 ? "" : $"\n\nFiles in this skill (read one with read_skill and file, or open it in the folder above): {string.Join(", ", others)}");
+    }
+
+    /// <summary>Whether a file reads as text: no NUL byte in its first 8 KB.</summary>
+    private static bool IsText(string path)
+    {
+        using var stream = File.OpenRead(path);
+        var buffer = new byte[8192];
+        int read = stream.Read(buffer, 0, buffer.Length);
+        return Array.IndexOf(buffer, (byte)0, 0, read) < 0;
     }
 }
 
 /// <summary>
-/// The plugins Agmen can find: those that come with Agmen, and the user's own, which replace a
-/// built-in one with the same id.
+/// The plugins a workspace can run: those that come with Agmen, and those added to this
+/// workspace alone, which replace a built-in one with the same id. A plugin is added either in
+/// place (a folder elsewhere, listed in the workspace's plugins.json: right for a plugin you are
+/// writing) or as a copy in the workspace's own plugins folder (a plugin installed from a .zip).
+/// Other workspaces see neither.
 /// </summary>
 public static class PluginCatalog
 {
     public static string BuiltInFolder => Path.Combine(AppContext.BaseDirectory, "plugins");
-    public static string UserFolder => Path.Combine(AppPaths.FamilyDir, "plugins");
+    /// <summary>This workspace's own plugin copies.</summary>
+    public static string WorkspaceFolder => Path.Combine(AppPaths.DataDir, "plugins");
+    /// <summary>The folders this workspace uses in place.</summary>
+    public static string ListFile => Path.Combine(AppPaths.DataDir, "plugins.json");
 
-    /// <summary>Every plugin folder found, loaded, or with the reason it can't be.</summary>
-    public static List<(string Folder, WorkspacePlugin? Plugin, string? Error)> All()
+    public enum Source { BuiltIn, Copy, InPlace }
+
+    public sealed record Entry(string Folder, WorkspacePlugin? Plugin, string? Error, Source From)
     {
-        var found = new Dictionary<string, (string, WorkspacePlugin?, string?)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var root in new[] { BuiltInFolder, UserFolder })
-        {
-            if (!Directory.Exists(root)) continue;
-            foreach (var dir in Directory.EnumerateDirectories(root))
-            {
-                if (!File.Exists(Path.Combine(dir, WorkspacePlugin.ManifestName))) continue;
-                try
-                {
-                    var plugin = WorkspacePlugin.Load(dir);
-                    found[plugin.Id] = (dir, plugin, null);
-                }
-                catch (Exception e) when (e is PluginError or IOException or UnauthorizedAccessException)
-                {
-                    found[Path.GetFileName(dir)] = (dir, null, e.Message);
-                }
-            }
-        }
-        return found.Values.OrderBy(v => v.Item2?.Name ?? v.Item1, StringComparer.OrdinalIgnoreCase).ToList();
+        public string Id => Plugin?.Id ?? Path.GetFileName(Folder.TrimEnd('\\'));
+        public bool Removable => From != Source.BuiltIn;
     }
 
+    /// <summary>Every plugin this workspace can run, loaded, or with the reason it can't be.</summary>
+    public static List<Entry> All()
+    {
+        var found = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+        void Add(string dir, Source from)
+        {
+            if (!File.Exists(Path.Combine(dir, WorkspacePlugin.ManifestName)))
+            {
+                if (from == Source.InPlace) found[Path.GetFileName(dir.TrimEnd('\\'))] = new Entry(dir, null, $"{dir} has no {WorkspacePlugin.ManifestName}.", from);
+                return;
+            }
+            try
+            {
+                var plugin = WorkspacePlugin.Load(dir);
+                found[plugin.Id] = new Entry(dir, plugin, null, from);
+            }
+            catch (Exception e) when (e is PluginError or IOException or UnauthorizedAccessException)
+            {
+                found[Path.GetFileName(dir.TrimEnd('\\'))] = new Entry(dir, null, e.Message, from);
+            }
+        }
+        foreach (var dir in Folders(BuiltInFolder)) Add(dir, Source.BuiltIn);
+        foreach (var dir in Folders(WorkspaceFolder)) Add(dir, Source.Copy);
+        foreach (var dir in InPlace()) Add(dir, Source.InPlace);
+        return found.Values.OrderBy(v => v.Plugin?.Name ?? v.Folder, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static IEnumerable<string> Folders(string root) =>
+        Directory.Exists(root)
+            ? Directory.EnumerateDirectories(root).Where(d => !Path.GetFileName(d).StartsWith('.')).Order(StringComparer.OrdinalIgnoreCase)
+            : [];
+
     public static WorkspacePlugin? Find(string? id) =>
-        id is null ? null : All().FirstOrDefault(p => p.Plugin?.Id.Equals(id, StringComparison.OrdinalIgnoreCase) == true).Plugin;
+        id is null ? null : All().FirstOrDefault(p => p.Plugin?.Id.Equals(id, StringComparison.OrdinalIgnoreCase) == true)?.Plugin;
+
+    /// <summary>The folders listed in plugins.json.</summary>
+    internal static List<string> InPlace()
+    {
+        try
+        {
+            return File.Exists(ListFile)
+                ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(ListFile))?.Where(f => !string.IsNullOrWhiteSpace(f)).ToList() ?? []
+                : [];
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"plugin: can't read {ListFile}: {e.Message}");
+            return [];
+        }
+    }
+
+    private static void SaveInPlace(List<string> folders)
+    {
+        Directory.CreateDirectory(AppPaths.DataDir);
+        File.WriteAllText(ListFile, JsonSerializer.Serialize(folders, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private static bool SameFolder(string a, string b) =>
+        Path.GetFullPath(a).TrimEnd('\\').Equals(Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Use a plugin folder where it is. It must load, and its id must be new to this workspace or already belong to that folder.</summary>
+    public static WorkspacePlugin AddInPlace(string folder)
+    {
+        folder = Path.GetFullPath(folder).TrimEnd('\\');
+        var plugin = WorkspacePlugin.Load(folder);
+        if (All().FirstOrDefault(e => e.Plugin?.Id == plugin.Id && e.From != Source.BuiltIn) is { } same && !SameFolder(same.Folder, folder))
+            throw new PluginError($"This workspace already has a plugin '{plugin.Id}', from {same.Folder}. Remove it first.");
+        var list = InPlace();
+        if (!list.Any(f => SameFolder(f, folder))) list.Add(folder);
+        SaveInPlace(list);
+        Log.Write($"plugin: this workspace now uses {plugin.Name} {plugin.Version} from {folder}");
+        return plugin;
+    }
+
+    /// <summary>
+    /// Install a copy of a plugin from a .zip into this workspace's plugins folder. The zip holds
+    /// agmen-plugin.json at its top, or inside its one top folder. A copy with the same id is replaced.
+    /// </summary>
+    public static WorkspacePlugin InstallZip(string zip)
+    {
+        var staging = Path.Combine(WorkspaceFolder, ".staging-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            Directory.CreateDirectory(staging);
+            try { System.IO.Compression.ZipFile.ExtractToDirectory(zip, staging); }
+            catch (Exception e) when (e is InvalidDataException or IOException) { throw new PluginError($"Agmen couldn't open {Path.GetFileName(zip)}: {e.Message}"); }
+            var root = staging;
+            if (!File.Exists(Path.Combine(root, WorkspacePlugin.ManifestName))
+                && Directory.GetDirectories(root) is [var only] && Directory.GetFiles(root).Length == 0)
+                root = only;
+            var plugin = WorkspacePlugin.Load(root);
+            if (All().FirstOrDefault(e => e.Plugin?.Id == plugin.Id && e.From == Source.InPlace) is { } inPlace)
+                throw new PluginError($"This workspace uses '{plugin.Id}' from {inPlace.Folder}. Remove it first.");
+            var target = Path.Combine(WorkspaceFolder, plugin.Id);
+            if (Directory.Exists(target)) Recycle(target);
+            Directory.Move(root, target);
+            Log.Write($"plugin: installed {plugin.Name} {plugin.Version} in this workspace, from {zip}");
+            return WorkspacePlugin.Load(target);
+        }
+        finally
+        {
+            if (Directory.Exists(staging)) Directory.Delete(staging, true);
+        }
+    }
+
+    /// <summary>Take a plugin out of this workspace. A folder used in place stays where it is; a copy goes to the Recycle Bin.</summary>
+    public static void Remove(Entry entry)
+    {
+        switch (entry.From)
+        {
+            case Source.InPlace:
+                SaveInPlace(InPlace().Where(f => !SameFolder(f, entry.Folder)).ToList());
+                break;
+            case Source.Copy:
+                Recycle(entry.Folder);
+                break;
+            default:
+                throw new PluginError($"{entry.Id} comes with Agmen and can't be removed.");
+        }
+        Log.Write($"plugin: removed {entry.Id} from this workspace");
+    }
+
+    private static void Recycle(string folder) =>
+        Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(folder,
+            Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
 }

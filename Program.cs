@@ -21,6 +21,8 @@ public static class Program
             return Hooks.HookRunner.Run(args);
         if (args.Contains("--mcp", StringComparer.OrdinalIgnoreCase))
             return Mcp.McpServer.Run();
+        if (args.Length > 0 && args[0].Equals("--check-plugin", StringComparison.OrdinalIgnoreCase))
+            return Plugins.PluginCheck.Run(args);
         try { AppPaths.SelectWorkspace(NamedWorkspaces.RequestedName(args)); }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {

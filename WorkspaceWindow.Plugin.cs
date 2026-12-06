@@ -40,9 +40,9 @@ public partial class WorkspaceWindow
     private static WorkspacePlugin? Load(string? id)
     {
         if (id is null) return null;
-        var found = PluginCatalog.All().FirstOrDefault(p => p.Plugin?.Id == id || p.Plugin is null && System.IO.Path.GetFileName(p.Folder) == id);
-        if (found.Plugin is null) Log.Write($"plugin: can't load {id}: {found.Error ?? "not found"}");
-        return found.Plugin;
+        var found = PluginCatalog.All().FirstOrDefault(p => p.Id == id);
+        if (found?.Plugin is null) Log.Write($"plugin: can't load {id}: {found?.Error ?? "this workspace doesn't have it"}");
+        return found?.Plugin;
     }
 
     /// <summary>Show a session's part in the workflow on its card.</summary>
@@ -202,29 +202,111 @@ public partial class WorkspaceWindow
         else SelectWorkflow();
     }
 
-    /// <summary>The Workspaces menu's plugin choices: none, or any plugin Agmen found.</summary>
+    /// <summary>
+    /// The Workspaces menu's plugin choices: run none, or one of the plugins this workspace has
+    /// (Agmen's own and those added here); add one from a folder or a .zip; remove one.
+    /// </summary>
     private MenuItem PluginMenu()
     {
         var menu = new MenuItem { Header = "Workspace plugin" };
         var none = new MenuItem { Header = "None", IsChecked = ActivePlugin is null };
         none.Click += (_, _) => SetPlugin(null);
         menu.Items.Add(none);
-        foreach (var (folder, plugin, error) in PluginCatalog.All())
+        var all = PluginCatalog.All();
+        foreach (var entry in all)
         {
+            var plugin = entry.Plugin;
             var item = plugin is null
-                ? new MenuItem { Header = System.IO.Path.GetFileName(folder) + " (can't load)", IsEnabled = false, ToolTip = error }
-                : new MenuItem { Header = plugin.Label.Replace("_", "__"), IsChecked = plugin.Id == ActivePlugin?.Id, ToolTip = plugin.Description };
+                ? new MenuItem { Header = entry.Id.Replace("_", "__") + " (can't load)", IsEnabled = false, ToolTip = entry.Error }
+                : new MenuItem
+                {
+                    Header = plugin.Label.Replace("_", "__"), IsChecked = plugin.Id == ActivePlugin?.Id,
+                    ToolTip = $"{plugin.Description}\n\n{plugin.Version} · {SourceText(entry)}".Trim(),
+                };
             if (plugin is not null) item.Click += (_, _) => SetPlugin(plugin.Id);
             menu.Items.Add(item);
         }
         menu.Items.Add(new Separator());
-        var open = new MenuItem { Header = "Open plugins folder" };
-        open.Click += (_, _) =>
+        var folder = new MenuItem { Header = "Add a plugin from a folder…", ToolTip = "Use a plugin where it is: right for a plugin you're writing. Only this workspace sees it." };
+        folder.Click += (_, _) => AddPluginFolder();
+        menu.Items.Add(folder);
+        var zip = new MenuItem { Header = "Install a plugin from a .zip…", ToolTip = "Copy a plugin into this workspace. Only this workspace sees it." };
+        zip.Click += (_, _) => InstallPluginZip();
+        menu.Items.Add(zip);
+        var removable = all.Where(e => e.Removable).ToList();
+        var remove = new MenuItem { Header = "Remove a plugin", IsEnabled = removable.Count > 0 };
+        foreach (var entry in removable)
         {
-            System.IO.Directory.CreateDirectory(PluginCatalog.UserFolder);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PluginCatalog.UserFolder) { UseShellExecute = true });
-        };
-        menu.Items.Add(open);
+            var item = new MenuItem { Header = (entry.Plugin?.Label ?? entry.Id).Replace("_", "__"), ToolTip = SourceText(entry) };
+            item.Click += (_, _) => RemovePlugin(entry);
+            remove.Items.Add(item);
+        }
+        menu.Items.Add(remove);
         return menu;
+    }
+
+    private static string SourceText(PluginCatalog.Entry entry) => entry.From switch
+    {
+        PluginCatalog.Source.BuiltIn => "Comes with Agmen",
+        PluginCatalog.Source.Copy => $"Installed in this workspace: {entry.Folder}",
+        _ => $"Used in place from {entry.Folder}",
+    };
+
+    private void AddPluginFolder()
+    {
+        using var dialog = new System.Windows.Forms.FolderBrowserDialog
+        {
+            Description = "Choose the plugin's folder: the one with agmen-plugin.json in it.",
+            UseDescriptionForTitle = true,
+        };
+        if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+        try { Offer(PluginCatalog.AddInPlace(dialog.SelectedPath)); }
+        catch (Exception e) when (e is PluginError or System.IO.IOException or UnauthorizedAccessException)
+        {
+            Notice($"Agmen can't use that plugin. {e.Message}");
+        }
+    }
+
+    private void InstallPluginZip()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Agmen plugin (*.zip)|*.zip", Title = "Install a plugin in this workspace" };
+        if (dialog.ShowDialog(this) != true) return;
+        try { Offer(PluginCatalog.InstallZip(dialog.FileName)); }
+        catch (Exception e) when (e is PluginError or System.IO.IOException or UnauthorizedAccessException)
+        {
+            Notice($"Agmen can't install that plugin. {e.Message}");
+        }
+    }
+
+    /// <summary>A plugin was added: run it now, if the user wants.</summary>
+    private void Offer(WorkspacePlugin plugin)
+    {
+        if (plugin.Id == ActivePlugin?.Id)
+        {
+            // The same plugin again: pick up its changes.
+            ActivePlugin = plugin;
+            foreach (var tab in _tabs) ShowRole(tab);
+            WorkflowUpdated();
+            Notice($"{plugin.Name} {plugin.Version} is updated. Restart the primary to give it the new instructions.");
+            return;
+        }
+        if (Confirm($"{plugin.Name} {plugin.Version} is added to this workspace. Run it now?", "Workspace plugin"))
+            SetPlugin(plugin.Id);
+    }
+
+    private void RemovePlugin(PluginCatalog.Entry entry)
+    {
+        var name = entry.Plugin?.Name ?? entry.Id;
+        var what = entry.From == PluginCatalog.Source.Copy
+            ? "Its copy in this workspace goes to the Recycle Bin."
+            : $"Its folder stays where it is ({entry.Folder}).";
+        if (!Confirm($"Remove {name} from this workspace? {what}", "Workspace plugin")) return;
+        if (entry.Plugin?.Id == ActivePlugin?.Id) SetPlugin(null);
+        if (ActivePlugin is not null && entry.Plugin?.Id == ActivePlugin.Id) return;   // the user kept it running
+        try { PluginCatalog.Remove(entry); }
+        catch (Exception e) when (e is PluginError or System.IO.IOException or UnauthorizedAccessException)
+        {
+            Notice($"Agmen couldn't remove {name}. {e.Message}");
+        }
     }
 }

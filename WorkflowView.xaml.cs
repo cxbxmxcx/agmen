@@ -63,7 +63,7 @@ public partial class WorkflowView : UserControl
         var run = _ws.Run;
 
         Body.Children.Add(Text(plugin.Label, 18, Primary, bold: true));
-        if (plugin.Description.Length > 0) Body.Children.Add(Text(plugin.Description, 12, Secondary, margin: new Thickness(0, 4, 0, 0)));
+        if (plugin.Description.Length > 0) Body.Children.Add(new Border { MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Left, Child = Wrapped(plugin.Description, 12, Secondary, new Thickness(0, 4, 0, 0)) });
 
         if (run is null)
         {
@@ -155,8 +155,9 @@ public partial class WorkflowView : UserControl
         var who = stage.Role is { } r ? plugin.Role(r)?.Label ?? r : stage.Approval ? "you" : "primary";
         panel.Children.Add(Text(who, 11, Role, margin: new Thickness(0, 2, 0, 0), emoji: true));
 
-        if (stage.Approval)
+        if (stage.WaitsForUser)
         {
+            if (stage.Gate.Length > 0) panel.Children.Add(Wrapped("Gate: " + stage.Gate, 11, Secondary, new Thickness(0, 4, 0, 0)));
             if (run.Approvals.TryGetValue(stage.Id, out var approval))
                 panel.Children.Add(Text("✓ approved" + (approval.Choice is null ? "" : $": {approval.Choice}"), 11, Done, margin: new Thickness(0, 4, 0, 0)));
             else if (current)
@@ -170,7 +171,7 @@ public partial class WorkflowView : UserControl
                         panel.Children.Add(Action(lane.Name, () => _ws!.ApproveStage(stage.Id, lane.Name)));
                 }
             }
-            else panel.Children.Add(Text("waits for you", 11, Secondary, margin: new Thickness(0, 4, 0, 0)));
+            else panel.Children.Add(Text(stage.Approval ? "waits for you" : "then your approval", 11, Secondary, margin: new Thickness(0, 4, 0, 0)));
         }
         if (stage.Description.Length > 0) panel.ToolTip = stage.Description;
         return Box(panel, current ? CardCurrent : Card);
@@ -289,6 +290,13 @@ public partial class WorkflowView : UserControl
         Margin = margin ?? new Thickness(0), TextWrapping = TextWrapping.NoWrap,
         FontFamily = emoji ? new FontFamily("Segoe UI Emoji, Segoe UI") : System.Windows.SystemFonts.MessageFontFamily,
     };
+
+    private static TextBlock Wrapped(string text, double size, Brush brush, Thickness margin)
+    {
+        var block = Text(text, size, brush, margin: margin);
+        block.TextWrapping = TextWrapping.Wrap;
+        return block;
+    }
 
     private static Brush Frozen(uint argb)
     {

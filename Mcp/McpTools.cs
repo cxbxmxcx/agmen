@@ -292,7 +292,7 @@ public static class McpTools
       {
         "name": "advance_workflow",
         "title": "Move the workflow on",
-        "description": "Move the run to another stage. A stage after an approval stage waits until the user approves in the Workflow tab; Agmen tells you when they do.",
+        "description": "Move the run to another stage. It can't pass a stage that waits for the user's approval (an approval stage, or a stage with a gate) until they approve in the Workflow tab; Agmen tells you when they do.",
         "inputSchema": {
           "type": "object", "additionalProperties": false,
           "properties": { "stage": { "type": "string", "description": "The stage's id from workflow_status." } },

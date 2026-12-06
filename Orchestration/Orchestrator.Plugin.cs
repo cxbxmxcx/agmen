@@ -129,6 +129,16 @@ public sealed partial class Orchestrator
             _ws.TellPrimary($"[Agmen] Every {plugin.Role(stage.Role)?.Name ?? stage.Role} has finished the '{stage.Name}' stage: {summary}. "
                             + "workflow_status has their notes. Move the workflow on when you're ready.", key: "workflow-stage");
         }
+        // A gated stage asks the user once its work is done: the primary's own report for its stage, or the last of the role's.
+        bool workDone = stage.Role is null ? from.IsPrimary && state.Trim().Equals("done", StringComparison.OrdinalIgnoreCase)
+                                           : Workflow.StageFinished(plugin, run, stage.Id);
+        if (stage.Gate.Length > 0 && workDone && !run.Approvals.ContainsKey(stage.Id))
+        {
+            _ws.AskForApproval(stage);
+            if (from.IsPrimary)
+                return $"Recorded: {state} on '{stage.Name}'. Its gate now waits for the user in the Workflow tab: {stage.Gate} "
+                       + "Show them what to approve; Agmen tells you when they do.";
+        }
         return $"Recorded: {state} on '{stage.Name}'.";
     }
 
@@ -164,7 +174,9 @@ public sealed partial class Orchestrator
                    + ". Tell them briefly what to compare; Agmen tells you when they decide.";
         }
         var who = stage.Role is { } r ? $"It's work for the {plugin.Role(r)?.Name ?? r} role." : "It's your stage.";
-        return $"The workflow is at '{stage.Name}'. {who}" + (stage.Description.Length > 0 ? $" {stage.Description}" : "");
+        var gate = stage.Gate.Length == 0 ? ""
+            : $" It ends with the user's approval: {stage.Gate} When the work is ready for that, report the stage done; Agmen asks the user, and tells you when they approve.";
+        return $"The workflow is at '{stage.Name}'. {who}" + (stage.Description.Length > 0 ? $" {stage.Description}" : "") + gate;
     }
 
     private async Task<string> CreateWorktreeAsync(JsonObject args)

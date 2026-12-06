@@ -19,7 +19,133 @@ internal static class PluginChecks
         WorkflowRules();
         Tools();
         Skills();
+        GatedStages();
+        ClaudeStylePlugin();
+        WorkspaceCatalog();
         WorktreeChecks();
+    }
+
+    /// <summary>A stage with a gate is the primary's work, and the run can't pass it until the user approves.</summary>
+    private static void GatedStages()
+    {
+        var root = Temp();
+        try
+        {
+            File.WriteAllText(Path.Combine(root, WorkspacePlugin.ManifestName), """
+                { "schema": 1, "id": "film", "name": "Film",
+                  "workflow": { "stages": [ { "id": "story", "gate": "The director approves the script." }, { "id": "shoot" } ] } }
+                """);
+            var plugin = WorkspacePlugin.Load(root);
+            var story = plugin.Stage("story")!;
+            Check(story is { Approval: false, WaitsForUser: true, Gate: "The director approves the script." } && !plugin.Stage("shoot")!.WaitsForUser,
+                "a gate makes a working stage wait for the user");
+            var now = DateTimeOffset.Now;
+            var run = Workflow.Start(plugin, "Short film", now);
+            try { Workflow.Advance(plugin, run, "shoot"); throw new Exception("Plugin check failed: the run went past a gate the user hadn't approved."); }
+            catch (PluginError e) when (e.Message.Contains("approval")) { }
+            Check(Workflow.Describe(plugin, run).Contains("gate: The director approves the script.") && Workflow.Describe(plugin, run).Contains("needs the user's approval"),
+                "workflow_status shows the gate");
+            Workflow.Approve(plugin, run, "story", null, now);
+            Workflow.Advance(plugin, run, "shoot");
+            Check(run.Stage == "shoot", "after the user approves the gate the run moves on");
+        }
+        finally { DeleteTree(root); }
+    }
+
+    /// <summary>
+    /// A plugin written for Claude Code: agent files as role instructions (front matter dropped),
+    /// ${CLAUDE_PLUGIN_ROOT} filled in, and a description written across several lines.
+    /// </summary>
+    private static void ClaudeStylePlugin()
+    {
+        var root = Temp();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "agents"));
+            File.WriteAllText(Path.Combine(root, "agents", "critic.md"),
+                "---\nname: critic\ndescription: Reviews things.\ntools: [Read, Grep]\n---\n\nRead `${CLAUDE_PLUGIN_ROOT}/docs/rules.md` first.\n");
+            WriteSkill(root, "review", "---\nname: review\ndescription: >\n  Review a draft\n  against the rules.\n---\n\nRun `${CLAUDE_PLUGIN_ROOT}/scripts/check.py`, then read ${CLAUDE_SKILL_DIR}/notes.md.");
+            File.WriteAllText(Path.Combine(root, "skills", "review", "notes.md"), "See ${AGMEN_PLUGIN_ROOT}/docs.");
+            File.WriteAllBytes(Path.Combine(root, "skills", "review", "frame.png"), [0x89, 0x50, 0x4E, 0x47, 0, 0, 1, 2]);
+            File.WriteAllText(Path.Combine(root, WorkspacePlugin.ManifestName), """
+                { "schema": 1, "id": "crit", "name": "Crit",
+                  "roles": [ { "id": "critic", "instructions": "agents/critic.md", "skills": ["review"] } ],
+                  "workflow": { "stages": [ { "id": "go", "role": "critic" } ] } }
+                """);
+            var plugin = WorkspacePlugin.Load(root);
+            var critic = plugin.Role("critic")!;
+            Check(!critic.Instructions.Contains("tools:") && critic.Instructions.StartsWith("Read `") && critic.Instructions.Contains(root + "/docs/rules.md"),
+                "an agent file serves as a role's instructions, with the plugin's folder filled in");
+            var skill = plugin.Skills["review"];
+            Check(skill.Description == "Review a draft against the rules." && skill.Root == root.TrimEnd('\\'), "a folded description reads as one line, and the skill knows its plugin");
+            var text = WorkspacePlugin.ReadSkillText(skill, null);
+            Check(text.Contains(root + "/scripts/check.py") && text.Contains(skill.Folder + "/notes.md") && text.Contains($"This skill's folder is {skill.Folder}")
+                  && !text.Contains("${"), "a skill's text has its folders filled in");
+            Check(WorkspacePlugin.ReadSkillText(skill, "notes.md").Contains(root + "/docs"), "a skill's other files have the plugin's folder filled in");
+            Check(WorkspacePlugin.ReadSkillText(skill, "frame.png").Contains("Open it at " + Path.Combine(skill.Folder, "frame.png")),
+                "a picture in a skill is pointed to, not passed through");
+            Check(PluginCheck.Describe(plugin).Contains("critic") && PluginCheck.Describe(plugin).Contains("loads."), "--check-plugin describes the plugin");
+        }
+        finally { DeleteTree(root); }
+    }
+
+    /// <summary>A plugin added to one workspace, in place or from a .zip, and removed again.</summary>
+    private static void WorkspaceCatalog()
+    {
+        var source = Temp();
+        var zipDir = Temp();
+        try
+        {
+            File.Delete(PluginCatalog.ListFile);
+            if (Directory.Exists(PluginCatalog.WorkspaceFolder)) Directory.Delete(PluginCatalog.WorkspaceFolder, true);
+            void Manifest(string dir, string id, string version) =>
+                File.WriteAllText(Path.Combine(dir, WorkspacePlugin.ManifestName),
+                    $$"""{ "schema": 1, "id": "{{id}}", "name": "{{id}}", "version": "{{version}}", "workflow": { "stages": [ { "id": "go" } ] } }""");
+            Manifest(source, "mine", "1.0");
+            Check(PluginCatalog.All().All(e => e.From == PluginCatalog.Source.BuiltIn), "a new workspace has only Agmen's own plugins");
+
+            var added = PluginCatalog.AddInPlace(source);
+            var entry = PluginCatalog.All().Single(e => e.Id == "mine");
+            Check(added.Id == "mine" && entry.From == PluginCatalog.Source.InPlace && entry.Removable && PluginCatalog.Find("mine")?.Version == "1.0",
+                "a plugin folder is used in place by this workspace");
+            PluginCatalog.AddInPlace(source + "\\");
+            Check(PluginCatalog.InPlace().Count == 1, "adding the same folder twice lists it once");
+
+            // The same id from a zip clashes with the one used in place.
+            var packed = Path.Combine(zipDir, "inner");
+            Directory.CreateDirectory(packed);
+            Manifest(packed, "mine", "2.0");
+            var zip = Path.Combine(Path.GetTempPath(), $"agmen-plugin-{Guid.NewGuid():N}.zip");
+            System.IO.Compression.ZipFile.CreateFromDirectory(zipDir, zip);
+            try
+            {
+                try { PluginCatalog.InstallZip(zip); throw new Exception("Plugin check failed: a zip replaced a plugin used in place."); }
+                catch (PluginError e) when (e.Message.Contains("Remove it first")) { }
+
+                PluginCatalog.Remove(entry);
+                Check(PluginCatalog.Find("mine") is null && File.Exists(Path.Combine(source, WorkspacePlugin.ManifestName)),
+                    "removing a plugin used in place leaves its folder alone");
+
+                var installed = PluginCatalog.InstallZip(zip);
+                var copy = PluginCatalog.All().Single(e => e.Id == "mine");
+                Check(installed.Version == "2.0" && copy.From == PluginCatalog.Source.Copy && copy.Folder == Path.Combine(PluginCatalog.WorkspaceFolder, "mine")
+                      && !Directory.EnumerateDirectories(PluginCatalog.WorkspaceFolder, ".staging-*").Any(),
+                    "a plugin from a .zip with one top folder is installed as a copy in this workspace");
+                try { PluginCatalog.Remove(PluginCatalog.All().First(e => e.From == PluginCatalog.Source.BuiltIn)); throw new Exception("Plugin check failed: a built-in plugin was removed."); }
+                catch (PluginError) { }
+            }
+            finally { File.Delete(zip); }
+
+            File.WriteAllText(PluginCatalog.ListFile, "[ \"C:\\\\no\\\\such\\\\plugin\" ]");
+            Check(PluginCatalog.All().Any(e => e.Plugin is null && e.Error!.Contains("has no")), "a listed folder that's gone shows as one that can't load");
+        }
+        finally
+        {
+            File.Delete(PluginCatalog.ListFile);
+            if (Directory.Exists(PluginCatalog.WorkspaceFolder)) Directory.Delete(PluginCatalog.WorkspaceFolder, true);
+            DeleteTree(source);
+            DeleteTree(zipDir);
+        }
     }
 
     private static string RepoRoot()

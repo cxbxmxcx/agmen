@@ -52,7 +52,7 @@ public static class Workflow
     public static PluginStage? WaitingApproval(WorkspacePlugin plugin, WorkflowRun run, string target)
     {
         int to = plugin.StageIndex(target);
-        return plugin.Stages.Take(Math.Max(0, to)).FirstOrDefault(s => s.Approval && !run.Approvals.ContainsKey(s.Id));
+        return plugin.Stages.Take(Math.Max(0, to)).FirstOrDefault(s => s.WaitsForUser && !run.Approvals.ContainsKey(s.Id));
     }
 
     public static void Advance(WorkspacePlugin plugin, WorkflowRun run, string stageId)
@@ -94,7 +94,7 @@ public static class Workflow
     public static void Approve(WorkspacePlugin plugin, WorkflowRun run, string stageId, string? choice, DateTimeOffset now)
     {
         var stage = plugin.Stage(stageId) ?? throw new PluginError($"The workflow has no stage '{stageId}'.");
-        if (!stage.Approval) throw new PluginError($"'{stage.Name}' isn't an approval stage.");
+        if (!stage.WaitsForUser) throw new PluginError($"'{stage.Name}' doesn't wait for the user's approval.");
         if (stage.Choose && run.Lanes.All(l => l.Name != choice)) throw new PluginError($"Choose one of the sessions in the run.");
         run.Approvals[stage.Id] = new WorkflowApproval(now, stage.Choose ? choice : null);
     }
@@ -116,9 +116,10 @@ public static class Workflow
             var marker = stage.Id == run.Stage ? "▶" : plugin.StageIndex(stage.Id) < plugin.StageIndex(run.Stage) ? "✓" : "·";
             var who = stage.Role is { } r ? $" [{plugin.Role(r)?.Name ?? r}]" : stage.Approval ? " [user]" : " [primary]";
             text.Append($"{marker} {stage.Id}: {stage.Name}{who}");
-            if (stage.Approval)
+            if (stage.Gate.Length > 0) text.Append($" — gate: {stage.Gate}");
+            if (stage.WaitsForUser)
                 text.Append(run.Approvals.TryGetValue(stage.Id, out var a)
-                    ? $" — approved{(a.Choice is null ? "" : $", chose {a.Choice}")}" : " — waiting for the user's approval");
+                    ? $" — approved{(a.Choice is null ? "" : $", chose {a.Choice}")}" : " — needs the user's approval");
             text.AppendLine();
             foreach (var lane in run.Lanes)
                 if (lane.Reports.TryGetValue(stage.Id, out var report))

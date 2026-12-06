@@ -92,7 +92,7 @@ public static class PrimarySetup
         {
             "| `start_workflow` | Start a run, at the first stage |",
             "| `workflow_status` | See the stages, the current one, and what each session reported |",
-            "| `advance_workflow` | Move the run to another stage; one after an approval stage waits for the user |",
+            "| `advance_workflow` | Move the run to another stage; it can't pass a stage the user hasn't approved |",
             "| `report_stage` | Report your own stages: working, done, failed or blocked, with a note |",
             "| `list_skills`, `read_skill` | See the plugin's roles and skills, and load a skill |",
         };
@@ -115,7 +115,7 @@ public static class PrimarySetup
         lines.Add("");
         lines.Add("Roles: " + string.Join("; ", plugin.Roles.Select(r => $"`{r.Id}` ({r.Name})")) + ".");
         lines.Add("");
-        lines.Add("Stages: " + string.Join(" → ", plugin.Stages.Select(s => $"`{s.Id}`" + (s.Approval ? " (the user approves)" : ""))) + ".");
+        lines.Add("Stages: " + string.Join(" → ", plugin.Stages.Select(s => $"`{s.Id}`" + (s.Approval ? " (the user approves)" : s.Gate.Length > 0 ? " (then the user approves)" : ""))) + ".");
         if (plugin.PrimaryInstructions.Length > 0)
         {
             lines.Add("");
