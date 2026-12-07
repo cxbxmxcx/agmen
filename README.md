@@ -249,7 +249,9 @@ Your existing installed workspace is **Default**, and its files stay in `%APPDAT
 
 In a terminal, Ctrl+V pastes text without sending its line breaks, an image on the clipboard goes straight to Claude, Shift+Enter adds a line, and Shift+drag selects text to copy.
 
-**Links open with a click.** In a terminal, **Ctrl+click** a web address or a file or folder path to open it, including in output you've scrolled back to, and in an address the terminal wrapped onto two lines. Hold **Ctrl** over one and the status bar says what a click opens. In Agmen's own panels, paths and addresses are links you click without Ctrl: a card's summary, the header, **Details** and **History**.
+**Files Claude sends you show as cards.** When a Claude Code session sends you a file, such as a picture, a report or a video, a strip above its terminal shows it with its caption and size, and with a small picture if it's an image. Click a card to open the file, or right-click it to show the file in Explorer or copy its path. **Files** in the header hides the strip until the session sends another file. This works with Remote Control on or off, and the files are still listed after a restart.
+
+**Links open with a click.** In a terminal, **Ctrl+click** a web address or a file or folder path to open it, including a path with spaces, in output you've scrolled back to, and in an address the terminal wrapped onto two lines. Hold **Ctrl** over one and the status bar says what a click opens. In Agmen's own panels, paths and addresses are links you click without Ctrl: a card's summary, the header, **Details** and **History**.
 
 - **A relative path opens from the session's folder.** So does `src/app.cs:42` with its line number, a path in a tool call such as `Update(src/app.cs)`, and one in a markdown link. `~\` opens from your home folder.
 - **Web addresses** open in your browser, folders in Explorer, and files in the app Windows opens them with.

@@ -41,6 +41,7 @@ internal static class Program
             LinkChecks.Run();
             UpdateChecks.Run();
             TranscriptUsageChecks.Run();
+            SentFileChecks.Run();
             RestoreLookupChecks.Run();
             RegistryLookupChecks.Run();
             PromptInputChecks.Run();

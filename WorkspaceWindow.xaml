@@ -329,6 +329,8 @@
                     BorderBrush="#FF2A2A36" BorderThickness="0,0,0,1">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="FilesButton" Style="{StaticResource ToolButton}"
+                                Margin="8,0,0,0" Visibility="Collapsed" Click="OnFilesClick"/>
                         <Button x:Name="RestartButton" Content="&#x21BB;  Restart" Style="{StaticResource ToolButton}"
                                 Margin="8,0,0,0" Visibility="Collapsed" Click="OnRestartClick"/>
                         <Button x:Name="CloseTabButton" Content="Close tab" Style="{StaticResource ToolButton}"
@@ -349,6 +351,46 @@
                                    Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                 </DockPanel>
+            </Border>
+            <!-- The files the session sent to the user, which a terminal can't show. Like Details, it takes room from the terminal. -->
+            <Border x:Name="FilesStrip" DockPanel.Dock="Top" Background="#FF15151C" Padding="12,8,12,8" Visibility="Collapsed"
+                    BorderBrush="#FF2A2A36" BorderThickness="0,0,0,1">
+                <ScrollViewer x:Name="FilesScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                              PreviewMouseWheel="OnFilesWheel" Focusable="False">
+                    <ScrollViewer.Resources>
+                        <!-- A thin bar in the window's own colors, with room between it and the cards -->
+                        <Style TargetType="ScrollBar">
+                            <Setter Property="MinHeight" Value="0"/>
+                            <Setter Property="Height" Value="11"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ScrollBar">
+                                        <Grid Background="Transparent">
+                                            <Track x:Name="PART_Track" Margin="0,6,0,0">
+                                                <Track.DecreaseRepeatButton>
+                                                    <RepeatButton Command="ScrollBar.PageLeftCommand" Opacity="0" Focusable="False"/>
+                                                </Track.DecreaseRepeatButton>
+                                                <Track.IncreaseRepeatButton>
+                                                    <RepeatButton Command="ScrollBar.PageRightCommand" Opacity="0" Focusable="False"/>
+                                                </Track.IncreaseRepeatButton>
+                                                <Track.Thumb>
+                                                    <Thumb>
+                                                        <Thumb.Template>
+                                                            <ControlTemplate TargetType="Thumb">
+                                                                <Border Background="#FF4A4A5E" CornerRadius="2.5"/>
+                                                            </ControlTemplate>
+                                                        </Thumb.Template>
+                                                    </Thumb>
+                                                </Track.Thumb>
+                                            </Track>
+                                        </Grid>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ScrollViewer.Resources>
+                    <StackPanel x:Name="FilesList" Orientation="Horizontal"/>
+                </ScrollViewer>
             </Border>
             <!-- What the selected session is doing and waiting on, with its details a click away -->
             <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Background="#FF1B1B24" Padding="12,3,8,3"

@@ -222,6 +222,7 @@ public sealed class SessionMonitor
         public DateTimeOffset? LastActivity;
         public DateTime LastPathSearch = DateTime.MinValue;
         public bool Failed;
+        public readonly SentFileReader Sent = new();
     }
 
     private void EnrichWithUsage(SessionInfo info)
@@ -248,6 +249,7 @@ public sealed class SessionMonitor
         info.Model = state.Model;
         info.Slug = state.Slug;
         info.LastActivity = state.LastActivity;
+        info.SentFiles = state.Sent.Files;
     }
 
     private string? LocateTranscript(SessionInfo info, UsageState state)
@@ -276,13 +278,17 @@ public sealed class SessionMonitor
 
     /// <summary>
     /// Read what was added to the transcript since the last call, in chunks, and apply its usage
-    /// records. Only complete lines are taken: a partial last line is left for the next call.
+    /// records and the files it sent the user. Only complete lines are taken: a partial last line is left for the next call.
     /// </summary>
     internal static void TailTranscript(string path, UsageState state)
     {
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
-        if (fs.Length < state.Offset) state.Offset = 0; // file replaced/truncated
+        if (fs.Length < state.Offset) // file replaced/truncated
+        {
+            state.Offset = 0;
+            state.Sent.Reset();
+        }
         if (fs.Length == state.Offset) return;          // nothing new
 
         fs.Seek(state.Offset, SeekOrigin.Begin);
@@ -308,7 +314,12 @@ public sealed class SessionMonitor
                     }
                 }
                 if (newline < 0) break;
-                if (!skipping) ApplyUsageLine(line.GetBuffer().AsSpan(0, (int)line.Length), state);
+                if (!skipping)
+                {
+                    var complete = line.GetBuffer().AsSpan(0, (int)line.Length);
+                    ApplyUsageLine(complete, state);
+                    state.Sent.Read(complete);
+                }
                 skipping = false;
                 line.SetLength(0);
                 start = newline + 1;

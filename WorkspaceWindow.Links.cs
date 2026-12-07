@@ -68,7 +68,7 @@ public partial class WorkspaceWindow
         var problem = await Task.Run(() =>
         {
             var hit = TerminalText.At(hwnd, screen, columns);
-            return hit is { } h && Links.At(h.Text, h.Column) is { } link ? LinkOpener.Open(link, folder) : null;
+            return hit is { } h && LinkOpener.At(h.Text, h.Column, folder) is { } link ? LinkOpener.Open(link, folder) : null;
         });
         if (problem is not null) Notice(problem);
     }
@@ -94,7 +94,7 @@ public partial class WorkspaceWindow
             var hint = hwnd == IntPtr.Zero ? null : await Task.Run(() =>
             {
                 var hit = TerminalText.At(hwnd, screen, columns);
-                return hit is { } h && Links.At(h.Text, h.Column) is { } link ? Describe(LinkOpener.Resolve(link, folder)) : null;
+                return hit is { } h && LinkOpener.At(h.Text, h.Column, folder) is { } link ? Describe(LinkOpener.Resolve(link, folder)) : null;
             });
             // Ctrl was let go, another tab was chosen, or the mouse left the terminal while it was read.
             if (!Down(VK_CONTROL) || SelectedTab != tab || !GetCursorPos(out var cursor) || !tab.OwnsWindow(WindowFromPoint(cursor)))

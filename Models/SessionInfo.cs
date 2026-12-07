@@ -28,6 +28,8 @@ public sealed class SessionInfo
     public string? Model { get; set; }
     public string? Slug { get; set; }
     public DateTimeOffset? LastActivity { get; set; }
+    /// <summary>The files the session sent to the user, oldest first.</summary>
+    public IReadOnlyList<Services.SentFile> SentFiles { get; set; } = [];
 
     /// <summary>
     /// CLI sessions report status directly. Desktop-app sessions never set

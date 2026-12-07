@@ -10,11 +10,12 @@ namespace Agmen.Hosting;
 /// Code. <paramref name="ParentId"/> places it in the session tree, and <paramref name="Collapsed"/>
 /// says whether its children are folded away. <paramref name="Model"/> and <paramref name="Effort"/>
 /// are the session's own, such as a parent chose; none means the agent's settings.
+/// <paramref name="FilesHiddenUpTo"/> is set once the user hid the files the session had sent by then.
 /// </summary>
 public sealed record SavedTab(Guid Id, string Cwd, string? SessionId, string? Title, bool Ended, string? Category = null,
                              bool IsPrimary = false, string? Note = null, string? Agent = null,
                              Guid? ParentId = null, bool Collapsed = false, string? Model = null, string? Effort = null,
-                             Guid? HandoffId = null, string? Role = null);
+                             Guid? HandoffId = null, string? Role = null, DateTimeOffset? FilesHiddenUpTo = null);
 public sealed record SavedBounds(double Left, double Top, double Width, double Height, bool Maximized);
 public sealed record NativeHandoff(Guid HistoryId, Guid? ParentId);
 

@@ -293,6 +293,7 @@ public partial class WorkspaceWindow : Window
             tab.LaunchModel = saved.Model;
             tab.LaunchEffort = saved.Effort;
             tab.PluginRole = saved.Role;
+            tab.FilesHiddenUpTo = saved.FilesHiddenUpTo;
             ShowRole(tab);
             if (tab.IsPrimary) _tabs.Insert(0, tab);
             else _tabs.Add(tab);
@@ -816,6 +817,7 @@ public partial class WorkspaceWindow : Window
         UpdateFooter();
         UpdateHistoryTab();
         UpdateWorkflowTab();
+        UpdateFiles(PageShown ? null : tab);
         if (_workflowShown)
         {
             HeaderTitle.Text = Run?.Title ?? ActivePlugin?.Name ?? "Workflow";
@@ -1227,7 +1229,7 @@ public partial class WorkspaceWindow : Window
         _state.Tabs = _tabs.Select(t => new SavedTab(
             t.Id, t.Cwd, t.SessionId, t.IsPrimary ? null : t.Title, t.IsEnded, t.HasCategory ? t.Category.ToString() : null,
             t.IsPrimary, t.HasNote ? t.Note : null, t.Agent == AgentKind.Claude ? null : AgentProfiles.Id(t.Agent),
-            t.ParentId, t.IsCollapsed, t.LaunchModel, t.LaunchEffort, t.HandoffId, t.PluginRole)).ToList();
+            t.ParentId, t.IsCollapsed, t.LaunchModel, t.LaunchEffort, t.HandoffId, t.PluginRole, t.FilesHiddenUpTo)).ToList();
         if (Primary is { } primary)
         {
             RememberPrimarySession(primary);

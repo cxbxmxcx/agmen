@@ -503,6 +503,16 @@ public sealed class HostedTab : INotifyPropertyChanged
         return false;
     }
 
+    /// <summary>The files the session sent to the user, oldest first. They stay when the session ends.</summary>
+    internal IReadOnlyList<Services.SentFile> SentFiles { get; private set; } = [];
+    /// <summary>The user hid the files sent up to this time.</summary>
+    internal DateTimeOffset? FilesHiddenUpTo { get; set; }
+    /// <summary>Whether the files are hidden: a file sent since then shows them again.</summary>
+    internal bool FilesHidden => FilesHiddenUpTo is { } upTo && SentFiles.All(f => f.SentAt is not { } at || at <= upTo);
+
+    internal void HideFiles(bool hide) =>
+        FilesHiddenUpTo = hide ? SentFiles.Max(f => f.SentAt) ?? DateTimeOffset.Now : null;
+
     /// <summary>
     /// Apply the latest registry data for this tab's process. Returns "finished" or
     /// "waiting" when Claude has just handed the turn back to the user.
@@ -514,6 +524,7 @@ public sealed class HostedTab : INotifyPropertyChanged
         else Session.Update(info);
         if (!string.IsNullOrEmpty(info.SessionId)) SessionId = info.SessionId;
         if (!string.IsNullOrEmpty(info.Name)) KnownTitle = info.Name;
+        SentFiles = info.SentFiles;
 
         // When the session last did anything, to tell whether a message typed in was taken. Claude
         // Code's registry changes only when its status does; the other agents report it.

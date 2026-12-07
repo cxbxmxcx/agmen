@@ -30,6 +30,18 @@ internal static class LinkOpener
 
     private static readonly Regex GitBashDrive = new(@"^/([A-Za-z])/", RegexOptions.CultureInvariant);
 
+    /// <summary>
+    /// The link at a column of a terminal's text. A path with spaces looks like several words, so
+    /// the longest run of words that names a file or folder on disk wins over the word alone.
+    /// </summary>
+    internal static TextLink? At(string text, int column, string? folder)
+    {
+        var link = Links.At(text, column);
+        if (link is { IsWeb: true }) return link;
+        return Links.WithSpaces(text, column)
+            .FirstOrDefault(l => Resolve(l, folder).Action is Action.OpenFile or Action.OpenFolder or Action.ShowFile) ?? link;
+    }
+
     /// <summary>What a link points at, taken from <paramref name="folder"/> when it is relative. Opens nothing.</summary>
     internal static Target Resolve(TextLink link, string? folder)
     {
@@ -78,10 +90,18 @@ internal static class LinkOpener
                      .Any(e => e.Equals(extension, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>Open a link; null when it opened, otherwise why it didn't, to tell the user.</summary>
-    internal static string? Open(TextLink link, string? folder)
+    /// <summary>Show a file selected in Explorer; null when it did, otherwise why it didn't.</summary>
+    internal static string? Show(string path)
     {
-        var target = Resolve(link, folder);
+        var target = ResolvePath(path, null);
+        return target.Action is Action.OpenFile or Action.ShowFile ? Start(target with { Action = Action.ShowFile }) : Start(target);
+    }
+
+    /// <summary>Open a link; null when it opened, otherwise why it didn't, to tell the user.</summary>
+    internal static string? Open(TextLink link, string? folder) => Start(Resolve(link, folder));
+
+    private static string? Start(Target target)
+    {
         try
         {
             switch (target.Action)

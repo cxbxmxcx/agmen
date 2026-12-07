@@ -44,6 +44,7 @@ internal static class LinkChecks
               && Links.At(@"\\server\share\file.txt", 4) is null, "a network share");
 
         Resolution();
+        PathsWithSpaces();
     }
 
     private static void Resolution()
@@ -80,6 +81,39 @@ internal static class LinkChecks
         Check(LinkOpener.Resolve(new TextLink(0, 0, "~/", IsWeb: false), folder) is { Action: LinkOpener.Action.OpenFolder } home
               && home.Location.TrimEnd('\\') == Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\'), "the home folder");
         Check(LinkOpener.IsRunnable("x.PY") && LinkOpener.IsRunnable("y.lnk") && !LinkOpener.IsRunnable("z.md"), "what counts as a program");
+    }
+
+    /// <summary>A click in a path with spaces, which only the disk tells apart from the words around it.</summary>
+    private static void PathsWithSpaces()
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(AppPaths.DataDir, "link spaces")).FullName;
+        var notes = Directory.CreateDirectory(Path.Combine(folder, "My Drive", "Course notes")).FullName;
+        Directory.CreateDirectory(Path.Combine(folder, "My"));
+        var still = Path.Combine(notes, "welcome still.png");
+        File.WriteAllText(still, "");
+        File.WriteAllText(Path.Combine(folder, "app.cs"), "");
+
+        void Clicks(string before, string path, string after, string expected)
+        {
+            var text = before + path + after;
+            for (int i = 0; i < path.Length; i++)
+            {
+                if (path[i] == ' ') continue;
+                var link = LinkOpener.At(text, before.Length + i, folder);
+                var target = link is null ? null : LinkOpener.Resolve(link, folder);
+                if (target?.Location != expected) throw new Exception($"A click at '{path[i..]}' in '{text}': got {target}.");
+            }
+        }
+        Clicks("> [image] ", still, " (2 KB)", still);
+        Clicks("Saved it to ", still, ".", still);
+        Clicks("Read(", still, ")", still);
+        Clicks("see ", "My Drive/Course notes/welcome still.png", ":12 for it", still);
+        Clicks("in ", Path.Combine(folder, "My Drive"), " today", Path.Combine(folder, "My Drive"));
+        Clicks("Edited ", "app.cs", " and the rest of it", Path.Combine(folder, "app.cs"));
+        Check(LinkOpener.At("Edited app.cs and the rest", 15, folder) is null, "a word beside a link");
+        Check(LinkOpener.At("open https://example.com/a now", 10, folder) is { IsWeb: true, Target: "https://example.com/a" }, "a web address among words");
+        Check(LinkOpener.At(@"C:\no such\file here.png", 1, folder) is { Target: @"C:\no" }, "a path that isn't there");
+        Check(!Links.WithSpaces(@"\\server\my share\a b.png", 4).Any(), "a network share with spaces");
     }
 
     private static void Expect(string path, string? folder, LinkOpener.Action action, string location)

@@ -16,6 +16,9 @@ public sealed record TextLink(int Start, int Length, string Target, bool IsWeb, 
 /// </summary>
 internal static class Links
 {
+    /// <summary>How many words on each side of a click a path with spaces may reach.</summary>
+    private const int MostWords = 6;
+
     private static readonly Regex Web = new(@"\b(?:https?|file)://[^\s""'`<>]+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     // Words, split at spaces, quotes and the lines agents draw boxes with.
@@ -37,6 +40,29 @@ internal static class Links
     /// </summary>
     internal static TextLink? At(string? text, int column) =>
         Scan(text ?? "", anyFile: true).FirstOrDefault(l => column >= l.Start && column < l.Start + l.Length);
+
+    /// <summary>
+    /// The paths with spaces that a click at a column could mean, longest first: every run of words
+    /// around it, one space apart, that reads as a path. Only a look at the disk tells which is one.
+    /// </summary>
+    internal static IEnumerable<TextLink> WithSpaces(string text, int column)
+    {
+        var words = Word.Matches(text);
+        int at = -1;
+        for (int i = 0; i < words.Count && words[i].Index <= column; i++) at = i;
+        if (at < 0) return [];
+        bool Joined(int i) => words[i].Index + words[i].Length + 1 == words[i + 1].Index && text[words[i + 1].Index - 1] == ' ';
+        int first = at, last = at;
+        while (first > 0 && at - first < MostWords && Joined(first - 1)) first--;
+        while (last < words.Count - 1 && last - at < MostWords && Joined(last)) last++;
+        var found = new List<TextLink>();
+        for (int i = first; i <= at; i++)
+            for (int j = Math.Max(at, i + 1); j <= last; j++)
+                if (PathIn(text, words[i].Index, words[j].Index + words[j].Length, anyFile: true) is { } link
+                    && link.Target.Contains(' ') && column >= link.Start && column < link.Start + link.Length)
+                    found.Add(link);
+        return found.OrderByDescending(l => l.Length);
+    }
 
     private static List<TextLink> Scan(string text, bool anyFile)
     {
