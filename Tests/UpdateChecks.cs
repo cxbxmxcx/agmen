@@ -35,6 +35,64 @@ internal static class UpdateChecks
 
         var script = Updater.Script(@"C:\it's\Agmen.exe", @"C:\u\setup.exe", @"C:\u\restart", @"C:\u\apply.log", @"C:\u\setup.log", startup: false);
         Check(script.Contains(@"'C:\it''s\Agmen.exe'") && script.Contains("/TASKS=\"\"") && !script.Contains("{{"), "the script's quoting");
+
+        OneCheckAtATime();
+    }
+
+    /// <summary>
+    /// The lock around a check: work that ends on another thread releases it, as a download does,
+    /// and so does work that fails. Until 0.4.4 that threw, and closed the whole workspace.
+    /// </summary>
+    private static void OneCheckAtATime()
+    {
+        var folder = Path.Combine(AppPaths.DataDir, "update-lock");
+        for (int i = 0; i < 2; i++)
+        {
+            int started = 0, ended = 0;
+            string? second = null;
+            var first = OnItsOwnThread(() => Updater.OneAtATimeAsync(folder, async () =>
+            {
+                started = Environment.CurrentManagedThreadId;
+                await EndOnAnotherThread();
+                ended = Environment.CurrentManagedThreadId;
+                second = await Updater.OneAtATimeAsync(folder, () => Task.FromResult("checked"), () => "busy");
+                return "checked";
+            }, () => "busy"));
+            Check(first == "checked" && started != ended, "a check that ends on another thread");
+            Check(second == "busy", "a second check while one runs");
+        }
+
+        bool failed = false;
+        try
+        {
+            OnItsOwnThread(() => Updater.OneAtATimeAsync<string>(folder, async () =>
+            {
+                await EndOnAnotherThread();
+                throw new InvalidDataException("the download failed");
+            }, () => "busy"));
+        }
+        catch (InvalidDataException) { failed = true; }
+        Check(failed, "a failed check's own error");
+        Check(Updater.OneAtATimeAsync(folder, () => Task.FromResult("checked"), () => "busy").GetAwaiter().GetResult() == "checked",
+            "a check after a failed one");
+        Check(!File.Exists(Path.Combine(folder, "check.lock")), "the lock file is gone afterwards");
+    }
+
+    private static Task EndOnAnotherThread()
+    {
+        var done = new TaskCompletionSource();
+        new Thread(() => { Thread.Sleep(50); done.SetResult(); }) { IsBackground = true }.Start();
+        return done.Task;
+    }
+
+    /// <summary>Start work on a thread of its own, with no synchronization context to bring it back there.</summary>
+    private static T OnItsOwnThread<T>(Func<Task<T>> work)
+    {
+        Task<T>? task = null;
+        var thread = new Thread(() => { task = work(); ((IAsyncResult)task).AsyncWaitHandle.WaitOne(); }) { IsBackground = true };
+        thread.Start();
+        thread.Join();
+        return task!.GetAwaiter().GetResult();
     }
 
     /// <summary>The script, run in a sandbox: it must wait for Agmen, then install and start the workspaces again.</summary>

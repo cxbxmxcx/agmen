@@ -59,7 +59,15 @@ public partial class App
     private async Task CheckForUpdateAsync(bool force)
     {
         if (_exitingForUpdate) return;
-        var (ready, fresh) = await Task.Run(() => Updater.CheckAsync(force));
+        Updater.Staged? ready;
+        bool fresh;
+        try { (ready, fresh) = await Task.Run(() => Updater.CheckAsync(force)); }
+        catch (Exception ex)
+        {
+            // Nothing awaits the timer's checks, so an exception here would close the workspace and every session in it.
+            Log.Write($"update: check failed: {ex}");
+            return;
+        }
         ShowUpdate(ready);
         if (fresh && ready is not null && _tray is not null)
             _tray.ShowBalloonTip(10000, _label, $"Agmen {ready.Version} is ready. Choose Update and restart in the tray menu or the workspace sidebar; your sessions come back after it.",

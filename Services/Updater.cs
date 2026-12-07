@@ -84,27 +84,9 @@ internal static class Updater
     internal static async Task<(Staged? Ready, bool New)> CheckAsync(bool force, CancellationToken cancel = default)
     {
         if (!Eligible) return (null, false);
-        using var gate = new Mutex(false, @"Local\Agmen_UpdateCheck");
-        bool held = false;
         try
         {
-            try { held = gate.WaitOne(0); }
-            catch (AbandonedMutexException) { held = true; }
-            if (!held) return (ReadyUpdate(), false);   // another workspace is checking
-            var settings = LoadSettings();
-            if (!force && (!settings.Check || settings.LastCheck is { } last && DateTimeOffset.Now - last < CheckEvery)) return (ReadyUpdate(), false);
-
-            using var http = Client();
-            var json = await http.GetStringAsync($"https://api.github.com/repos/{Repository}/releases/latest", cancel);
-            settings.LastCheck = DateTimeOffset.Now;
-            SaveSettings(settings);
-            if (Parse(json) is not { } release || release.Version <= Current)
-            {
-                Log.Write($"update: {Current} is the latest");
-                return (null, false);
-            }
-            bool known = ReadyUpdate()?.Version == release.Version.ToString();
-            return (await StageAsync(http, release, cancel), !known);
+            return await OneAtATimeAsync(Folder, () => CheckNowAsync(force, cancel), () => (ReadyUpdate(), false));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException
                                        or UnauthorizedAccessException or InvalidDataException)
@@ -112,10 +94,43 @@ internal static class Updater
             Log.Write($"update: check failed: {ex.Message}");
             return (ReadyUpdate(), false);
         }
-        finally
+    }
+
+    private static async Task<(Staged? Ready, bool New)> CheckNowAsync(bool force, CancellationToken cancel)
+    {
+        var settings = LoadSettings();
+        if (!force && (!settings.Check || settings.LastCheck is { } last && DateTimeOffset.Now - last < CheckEvery)) return (ReadyUpdate(), false);
+
+        using var http = Client();
+        var json = await http.GetStringAsync($"https://api.github.com/repos/{Repository}/releases/latest", cancel);
+        settings.LastCheck = DateTimeOffset.Now;
+        SaveSettings(settings);
+        if (Parse(json) is not { } release || release.Version <= Current)
         {
-            if (held) gate.ReleaseMutex();
+            Log.Write($"update: {Current} is the latest");
+            return (null, false);
         }
+        bool known = ReadyUpdate()?.Version == release.Version.ToString();
+        return (await StageAsync(http, release, cancel), !known);
+    }
+
+    /// <summary>
+    /// Run work that only one workspace does at a time, or <paramref name="otherwise"/> while
+    /// another one does it. The lock is an open file, not a mutex: only the thread that took a
+    /// mutex can release it, and work that awaits ends on another thread. Windows closes the file,
+    /// and so frees the lock, even when the workspace that holds it dies.
+    /// </summary>
+    internal static async Task<T> OneAtATimeAsync<T>(string folder, Func<Task<T>> work, Func<T> otherwise)
+    {
+        Directory.CreateDirectory(folder);
+        FileStream gate;
+        try
+        {
+            gate = new FileStream(Path.Combine(folder, "check.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1,
+                                  FileOptions.DeleteOnClose);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return otherwise(); }
+        using (gate) return await work();
     }
 
     /// <summary>The latest release from GitHub's answer, when it's a finished release that has the installer.</summary>
