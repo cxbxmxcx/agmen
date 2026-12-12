@@ -157,6 +157,17 @@ On a child card directly under a top-level tab, choose **Share with sibling…**
 
 Each agent's primary gets the same instructions, in the file that agent reads from the primary's folder: `CLAUDE.md` for Claude Code, `AGENTS.md` for Codex, Kimi Code and Antigravity. Kimi Code and Antigravity must be [connected](#connecting-kimi-code-and-antigravity) before they can run the primary, because the primary works through Agmen's tools.
 
+### Workspace plugins
+
+A plugin sets a workspace up for one kind of project. It gives the workspace roles for its child sessions, skills for each role, and a workflow that the primary runs stage by stage. Choose one under **Workspaces ▾ → Workspace plugin**.
+
+- **Works with every agent.** Agmen hands each session its role's skills through its own tools (`list_skills`, `read_skill`), so the same plugin runs in Claude Code, Codex, Kimi Code and Antigravity and changes none of their settings.
+- **The Workflow tab** shows the run as a board: one column per session, with its agent and role, and one row per stage. A stage that needs your approval waits there until you approve it, and the tab turns amber when it does.
+- **Each workspace has its own plugins.** Add a plugin folder in place (for one you're writing), or install one from a .zip. A plugin written for Claude Code works too, with an `agmen-plugin.json` beside it.
+- **Software bake-off** comes with Agmen: Claude Code, Codex and Antigravity each make the same improvement in their own git worktree, review each other's branches, and you pick the result to keep.
+
+[docs/plugins.md](docs/plugins.md) explains how to write a plugin. `Agmen.exe --check-plugin <folder>` loads one and lists its roles, skills and stages, or says what's wrong.
+
 ### Messages that don't trample your typing
 
 <p align="center"><img src="docs/images/needs-input.png" width="900" alt="A session waiting for approval of a command, with a blue status dot, and a queued message badge on its card"></p>
@@ -318,6 +329,7 @@ The following paths are relative to the workspace's data folder.
 | `--open <folder>` | Start a new Claude Code tab in that folder |
 | `--open-agent <agent> <folder>` | Start a new tab of `codex`, `kimi` or `antigravity` in that folder |
 | `--resume <session id>` | Reopen a Claude Code conversation |
+| `--check-plugin <folder>` | Load a workspace plugin and print its roles, skills and stages, or what's wrong with it |
 | `--mcp` | The agents in Agmen's tabs run this as Agmen's tool server |
 | `--hook <agent> <event>` | Codex and Antigravity run this to tell Agmen when a turn starts or ends |
 
