@@ -45,6 +45,10 @@ public sealed class HostedTab : INotifyPropertyChanged
 
     private volatile bool _bracketedPaste;
     private string _tail = "";
+    // What Codex last announced in the terminal ("busy", "waiting", "idle"), or null before it
+    // announces anything. Set on the read thread; the agent monitor reads it each poll.
+    private volatile string? _codexStatus;
+    private string _codexCarry = "";
     // Claude's question whether to trust the folder, seen on screen before its prompt came up.
     // Set on the read thread; the next poll turns it into an alert, once.
     private volatile bool _trustQuestion;
@@ -220,6 +224,8 @@ public sealed class HostedTab : INotifyPropertyChanged
         _hwnd = IntPtr.Zero;
         _bracketedPaste = false;
         _tail = "";
+        _codexStatus = null;
+        _codexCarry = "";
         _trustQuestion = false;
         _trustQuestionTaken = false;
         _screenTail = "";
@@ -601,6 +607,9 @@ public sealed class HostedTab : INotifyPropertyChanged
         int off = s.LastIndexOf("\x1b[?2004l", StringComparison.Ordinal);
         if (on >= 0 || off >= 0) _bracketedPaste = on > off;
         _tail = s.Length > 16 ? s[^16..] : s;
+
+        if (Agent == AgentKind.Codex && CodexTerminalState.Read(_codexCarry + str.ToString(), out _codexCarry) is { } status)
+            _codexStatus = status.Length == 0 ? null : status;
 
         // The question comes before Claude registers its session, and only then.
         if (Agent == AgentKind.Claude && Session is null && !_trustQuestion)
@@ -1108,7 +1117,7 @@ public sealed class HostedTab : INotifyPropertyChanged
     }
 
     /// <summary>This tab as the agent monitor sees it.</summary>
-    public AgentTabRef AgentRef() => new(Id, Agent, Cwd, CurrentPid, _startedAt, ResumeId);
+    public AgentTabRef AgentRef() => new(Id, Agent, Cwd, CurrentPid, _startedAt, ResumeId, _codexStatus);
 
     // ------------------------------------------------------------ place in the tree
 

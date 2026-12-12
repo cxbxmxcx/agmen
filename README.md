@@ -411,7 +411,7 @@ Disconnect any agents pointing to this installation in **Connect agents…** and
 - **The panel lists Claude Code sessions only.** Sessions of the other agents show in the workspace, not in the floating panel.
 - **Exiting Agmen stops its tabs.** The sessions resume on the next start, but work in progress is interrupted.
 - **Typed messages wait in memory.** A message queued for a busy tab is lost if Agmen exits before it goes out.
-- **A Codex approval prompt can show as working.** Codex 0.167 doesn't record a pending approval in its session file, so its card stays amber while it waits for you.
+- **Older Codex versions show an approval prompt as working.** Agmen reads Codex's waiting from the state Codex announces in its terminal. A Codex that doesn't announce it (0.177.1 does) records no pending approval in its session file, so its card stays amber while it waits for you.
 - **Codex asks about updates before anything else.** Started without a first task, Codex opens on its "Update available" question when an update is waiting. Its tab takes no messages until you answer.
 - **A long message to Codex takes a few seconds to go in.** Codex takes an Enter that comes too soon after typed text as a new line, so Agmen waits up to 8 seconds before pressing Enter, and presses it again if no turn starts.
 - **Kimi Code ignores the agmen agent.** Its interactive sessions start as its default agent. A Kimi Code tab learns Agmen from the tools' descriptions, and a Kimi Code child also from a note in its first message.
@@ -443,7 +443,8 @@ Agmen reads each agent's status from that agent's own records:
 |---|---|
 | `~/.claude/sessions/<pid>.json` | Claude Code's live registry: process id, session id, folder, name and status |
 | `~/.claude/projects/<folder>/<session id>.jsonl` | Each Claude Code transcript, including token usage |
-| `~/.codex/sessions/…/rollout-*.jsonl`, and Codex's `notify` command | Codex sessions: status, usage, transcript, and the end of each turn |
+| The state Codex announces in its terminal (`OSC 7501`: idle, working, blocked, done) | Codex sessions: working, waiting for an approval or an answer, and back at the prompt |
+| `~/.codex/sessions/…/rollout-*.jsonl`, and Codex's `notify` command | Codex sessions: status when Codex announces none, usage, transcript, and the end of each turn |
 | `~/.kimi-code/sessions/…/wire.jsonl` | Kimi Code sessions: status and transcript |
 | Antigravity's hooks, log and `transcript.jsonl` | Antigravity sessions: status and transcript |
 | `<folder>/.git` | Branch, commit and remotes, read from the files without running git |

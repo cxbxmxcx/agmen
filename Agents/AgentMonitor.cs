@@ -9,8 +9,12 @@ using Agmen.Services;
 
 namespace Agmen.Agents;
 
-/// <summary>A tab running an agent other than Claude, as the monitor needs to see it.</summary>
-public sealed record AgentTabRef(Guid Id, AgentKind Agent, string Cwd, int Pid, DateTime StartedAt, string? SessionId);
+/// <summary>
+/// A tab running an agent other than Claude, as the monitor needs to see it. <paramref name="TerminalStatus"/>
+/// is what Codex last announced in the terminal ("busy", "waiting" or "idle"), when it has.
+/// </summary>
+public sealed record AgentTabRef(Guid Id, AgentKind Agent, string Cwd, int Pid, DateTime StartedAt, string? SessionId,
+                                 string? TerminalStatus = null);
 
 /// <summary>What the monitor knows about one tab's session beyond its status.</summary>
 public sealed record AgentSessionState(string? SessionId, int TurnsCompleted, string? Transcript, string? LastReply,
@@ -55,6 +59,8 @@ public sealed class AgentMonitor
         public bool AgentRefused;
         /// <summary>Antigravity: its conversation stopped to wait on a subagent and carries on by itself.</summary>
         public bool PendingWork;
+        /// <summary>Codex: the state it last announced in the terminal, which says more than its session file.</summary>
+        public string? TerminalStatus;
     }
 
     /// <summary>
@@ -89,7 +95,11 @@ public sealed class AgentMonitor
                 var track = TrackFor(tab);
                 try
                 {
-                    if (tab.Agent == AgentKind.Codex) PollCodex(tab, track);
+                    if (tab.Agent == AgentKind.Codex)
+                    {
+                        PollCodex(tab, track);
+                        ApplyCodexTerminal(tab, track);
+                    }
                     else if (tab.Agent == AgentKind.Kimi) PollKimi(tab, track);
                     // Antigravity reports its turns through hooks (see OnHook), the rest in its log.
                     else if (tab.Agent == AgentKind.Antigravity) PollAntigravity(tab, track);
@@ -352,11 +362,30 @@ public sealed class AgentMonitor
         return null;
     }
 
+    /// <summary>
+    /// Codex says in the terminal when it is working, when it waits for an approval or an answer,
+    /// and when it is back at its prompt. Once it has, that is the tab's status, whatever the
+    /// session file says: the file has no record of approvals, and records of earlier runs in it
+    /// may end in a turn that never finished.
+    /// </summary>
+    private static void ApplyCodexTerminal(AgentTabRef tab, Track t)
+    {
+        if (tab.TerminalStatus is not { Length: > 0 } status) return;
+        if (status != t.TerminalStatus) t.LastActivity = DateTimeOffset.Now;
+        t.TerminalStatus = t.Status = status;
+    }
+
     private static void ApplyCodex(string line, Track t)
     {
         using var doc = JsonDocument.Parse(line);
         var r = doc.RootElement;
-        if (DateTimeOffset.TryParse(Str(r, "timestamp"), out var at)) t.LastActivity = at;
+        bool earlierRun = false;
+        if (DateTimeOffset.TryParse(Str(r, "timestamp"), out var at))
+        {
+            t.LastActivity = at;
+            // A resumed session's file holds its earlier runs. A turn cut off there never finished.
+            earlierRun = at < new DateTimeOffset(t.StartedAt).AddSeconds(-10);
+        }
         if (!r.TryGetProperty("payload", out var p) || p.ValueKind != JsonValueKind.Object) return;
         switch (Str(r, "type"))
         {
@@ -370,7 +399,7 @@ public sealed class AgentMonitor
                 switch (Str(p, "type"))
                 {
                     case "task_started":
-                        t.Status = "busy";
+                        if (!earlierRun) t.Status = "busy";
                         if (Long(p, "model_context_window") is > 0 and var window) t.ContextWindow = window;
                         break;
                     case "task_complete":
@@ -382,7 +411,7 @@ public sealed class AgentMonitor
                         t.Status = "idle";
                         break;
                     case "exec_approval_request" or "apply_patch_approval_request" or "request_user_input":
-                        t.Status = "waiting";
+                        if (!earlierRun) t.Status = "waiting";
                         break;
                     case "token_count" when p.TryGetProperty("info", out var info) && info.ValueKind == JsonValueKind.Object:
                         if (info.TryGetProperty("last_token_usage", out var last) && Long(last, "input_tokens") is { } input)

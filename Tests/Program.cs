@@ -25,6 +25,8 @@ internal static class Program
             File.Move(result + ".tmp", result);
             return;
         }
+        if (args is ["--codex-state-host", var stateMarker]) { RedirectedTerminalChecks.RunCodexStateHost(stateMarker); return; }
+        if (args is ["--codex-state-child", var stateFile]) { RedirectedTerminalChecks.RunCodexStateChild(stateFile); return; }
         if (args is ["--routing-host", var helper]) { WorkspaceRoutingChecks.RunHost(helper); return; }
         string instance = "Agmen-tests-" + Guid.NewGuid().ToString("N");
         Environment.SetEnvironmentVariable("AGMEN_INSTANCE", instance);
@@ -53,9 +55,11 @@ internal static class Program
             SessionActivityChecks.Run();
             WorkspaceRoutingChecks.Run();
             CodexIdentityChecks.Run();
+            CodexStateChecks.Run();
             if (args.Contains("--native"))
             {
                 RedirectedTerminalChecks.Run();
+                RedirectedTerminalChecks.RunCodexState();
                 NativeConversationChecks.Run();
                 UpdateChecks.RunScript();
             }

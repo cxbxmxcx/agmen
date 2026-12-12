@@ -40,6 +40,84 @@ internal static class RedirectedTerminalChecks
             throw new Exception($"A hosted agent inherited redirected stdin, stdout or stderr: {redirects}.");
     }
 
+    /// <summary>
+    /// Codex's state announcements reach Agmen through the pseudoconsole: a stand-in in a Codex tab
+    /// prints them, split across writes as a busy terminal may, and the tab reports each one.
+    /// </summary>
+    internal static void RunCodexState()
+    {
+        string marker = AppPaths.PathOf("codex-state.txt");
+        var start = new ProcessStartInfo(TestExe)
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        };
+        start.ArgumentList.Add("--codex-state-host");
+        start.ArgumentList.Add(marker);
+        using var host = Process.Start(start)!;
+        host.StandardInput.Close();
+        var output = host.StandardOutput.ReadToEndAsync();
+        var errors = host.StandardError.ReadToEndAsync();
+        if (!host.WaitForExit(30000))
+        {
+            host.Kill(entireProcessTree: true);
+            throw new TimeoutException("The Codex state check did not complete.");
+        }
+        Task.WaitAll(output, errors);
+        string seen = File.Exists(marker) ? File.ReadAllText(marker) : "nothing";
+        if (seen != "busy,waiting,idle")
+            throw new Exception($"A Codex tab read its terminal's states as {seen}, not busy,waiting,idle. {errors.Result}");
+    }
+
+    /// <summary>The stand-in: one state, then waits for the tab to take it before the next.</summary>
+    internal static void RunCodexStateChild(string marker)
+    {
+        foreach (var (body, step) in new[] { ("state=working:app=codex", 1), ("state=blocked:app=codex:kind=permission", 2), ("state=done:app=codex", 3) })
+        {
+            var text = "\x1b]7501;" + body + "\x07";
+            Console.Out.Write("output " + text[..9]);
+            Console.Out.Flush();
+            Thread.Sleep(100);
+            Console.Out.Write(text[9..] + " more output\r\n");
+            Console.Out.Flush();
+            var wait = Stopwatch.StartNew();
+            while (!File.Exists(marker + "." + step) && wait.Elapsed < TimeSpan.FromSeconds(5)) Thread.Sleep(20);
+        }
+    }
+
+    internal static void RunCodexStateHost(string marker)
+    {
+        Dispatcher.CurrentDispatcher.InvokeAsync(async () =>
+        {
+            var tab = new HostedTab(Path.GetDirectoryName(marker)!, null, agent: Agmen.Agents.AgentKind.Codex);
+            var probe = new Window { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+            var seen = new List<string>();
+            try
+            {
+                probe.Content = tab.StartTerminal($"\"{TestExe}\" --codex-state-child \"{marker}\"");
+                probe.Show();
+                var elapsed = Stopwatch.StartNew();
+                while (seen.Count < 3 && elapsed.Elapsed < TimeSpan.FromSeconds(15))
+                {
+                    if (tab.AgentRef().TerminalStatus is { } status && (seen.Count == 0 || seen[^1] != status))
+                    {
+                        seen.Add(status);
+                        File.WriteAllText(marker + "." + seen.Count, status);
+                    }
+                    await Task.Delay(20);
+                }
+                File.WriteAllText(marker, string.Join(",", seen));
+            }
+            finally
+            {
+                tab.Stop();
+                probe.Close();
+                Application.Current.Shutdown();
+            }
+        }, DispatcherPriority.Background);
+        Environment.ExitCode = Agmen.Program.Main(["--workspace", "Codex state check"]);
+    }
+
     internal static void RunHost(string marker)
     {
         // Exercise Program.Main, including mode selection, without depending on an installed agent.
