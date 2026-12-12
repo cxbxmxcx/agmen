@@ -91,6 +91,19 @@ public static class Workflow
         return lanes.Count > 0 && lanes.All(l => l.Reports.TryGetValue(stage.Id, out var r) && r.State is "done" or "failed");
     }
 
+    /// <summary>
+    /// True when the run's current stage waits on the user now: an approval stage as soon as the
+    /// run reaches it, a gated stage once its work is done (the primary's report, or every session in its role).
+    /// </summary>
+    public static bool AwaitsUser(WorkspacePlugin plugin, WorkflowRun run)
+    {
+        if (plugin.Stage(run.Stage) is not { WaitsForUser: true } stage || run.Approvals.ContainsKey(stage.Id)) return false;
+        if (stage.Approval) return true;
+        return stage.Role is null
+            ? run.Lanes.Any(l => l.Role == "primary" && l.Reports.TryGetValue(stage.Id, out var r) && r.State == "done")
+            : StageFinished(plugin, run, stage.Id);
+    }
+
     public static void Approve(WorkspacePlugin plugin, WorkflowRun run, string stageId, string? choice, DateTimeOffset now)
     {
         var stage = plugin.Stage(stageId) ?? throw new PluginError($"The workflow has no stage '{stageId}'.");

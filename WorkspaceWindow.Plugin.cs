@@ -147,7 +147,7 @@ public partial class WorkspaceWindow
         WorkflowTabTitle.Text = plugin.Name;
         var run = Run;
         WorkflowTabStage.Text = run is null ? "" : plugin.Stage(run.Stage)?.Name ?? "";
-        bool waiting = run is not null && plugin.Stage(run.Stage) is { Approval: true } current && !run.Approvals.ContainsKey(current.Id);
+        bool waiting = run is not null && Workflow.AwaitsUser(plugin, run);
         WorkflowTabStage.Foreground = waiting ? (System.Windows.Media.Brush)FindResource("AccentBusy") : (System.Windows.Media.Brush)FindResource("TextSecondary");
         WorkflowTab.ToolTip = run is null
             ? $"{plugin.Name}: no run yet. Give the primary work for it."

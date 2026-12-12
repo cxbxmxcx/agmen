@@ -45,7 +45,13 @@ internal static class PluginChecks
             catch (PluginError e) when (e.Message.Contains("approval")) { }
             Check(Workflow.Describe(plugin, run).Contains("gate: The director approves the script.") && Workflow.Describe(plugin, run).Contains("needs the user's approval"),
                 "workflow_status shows the gate");
+            var primary = new WorkflowLane { Name = "Primary", Role = "primary" };
+            run.Lanes.Add(primary);
+            Check(!Workflow.AwaitsUser(plugin, run), "a gated stage doesn't wait on the user while its work goes on");
+            Workflow.Report(plugin, run, primary, "story", "done", null, now);
+            Check(Workflow.AwaitsUser(plugin, run), "a gated stage waits on the user once its work is done");
             Workflow.Approve(plugin, run, "story", null, now);
+            Check(!Workflow.AwaitsUser(plugin, run), "an approved gate no longer waits on the user");
             Workflow.Advance(plugin, run, "shoot");
             Check(run.Stage == "shoot", "after the user approves the gate the run moves on");
         }
