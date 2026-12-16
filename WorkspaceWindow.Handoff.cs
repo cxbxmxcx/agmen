@@ -1,5 +1,6 @@
 using System.IO;
 using System.Diagnostics;
+using System.Windows;
 using Agmen.Agents;
 using Agmen.Hosting;
 using Agmen.Orchestration;
@@ -197,20 +198,27 @@ public partial class WorkspaceWindow
             throw new InvalidOperationException(tab.StateNote ?? $"Couldn't start {AgentProfiles.DisplayName(tab.Agent)}.");
     }
 
-    public async Task<HostedTab> ForkWithContextAsync(HostedTab parent, AgentKind agent, string cwd, string name,
-        string? firstMessage, bool select = false, string? model = null, string? effort = null, bool requireRecordedTurn = false)
+    /// <summary>
+    /// Start a new session with a copy of the source's conversation. It goes under the source, or
+    /// under another tab, such as the primary, when one is given. That tab is then its parent in
+    /// every way: closing the source leaves the fork open.
+    /// </summary>
+    public async Task<HostedTab> ForkWithContextAsync(HostedTab source, AgentKind agent, string cwd, string name,
+        string? firstMessage, bool select = false, string? model = null, string? effort = null, bool requireRecordedTurn = false,
+        HostedTab? under = null)
     {
+        var parent = under ?? source;
         RequireChildSlot();
         RequireHandoffTarget(agent, cwd);
-        var child = await StartWithHandoffAsync(parent, switching: false,
+        var child = await StartWithHandoffAsync(source, switching: false,
             history => NewChildTab(parent, agent, cwd, name, firstMessage, null, model, effort, history), Publish, requireRecordedTurn);
         if (select)
         {
-            for (var ancestor = parent; ancestor is not null; ancestor = ParentOf(ancestor)) ancestor.IsCollapsed = false;
+            for (var ancestor = ParentOf(child); ancestor is not null; ancestor = ParentOf(ancestor)) ancestor.IsCollapsed = false;
             RefreshTree();
             FocusTab(child);
         }
-        Log.Write($"tree: forked {parent.Title} as {name} ({AgentProfiles.DisplayName(agent)})");
+        Log.Write($"tree: forked {source.Title} as {name} ({AgentProfiles.DisplayName(agent)}){(parent == source ? "" : $" under {parent.Title}")}");
         return child;
 
         void Publish(HostedTab next)
@@ -233,6 +241,8 @@ public partial class WorkspaceWindow
 
         void RequireChildSlot()
         {
+            // By id: a parent that switched agents while the fork was starting keeps its place and its id.
+            if (_tabs.All(t => t.Id != parent.Id)) throw new InvalidOperationException($"{parent.Title} has closed.");
             if (DepthOf(parent) >= MaxDepth || ChildrenOf(parent).Count(t => !t.IsEnded) >= MaxChildren)
                 throw new InvalidOperationException($"{parent.Title} has reached the limit of {MaxDepth} levels or {MaxChildren} running children.");
             if (NameTaken(name)) throw new InvalidOperationException($"A session already uses the name '{name}'. Choose another name.");
@@ -315,12 +325,21 @@ public partial class WorkspaceWindow
     {
         var change = new MenuItem { Header = "Continue with another agent" };
         var fork = new MenuItem { Header = "Fork as child with context" };
+        var forkUnderPrimary = new MenuItem
+        {
+            Header = "Fork under primary with context",
+            ToolTip = "Start a session with a copy of this conversation as a child of the primary, not of this session",
+        };
         menu.Items.Add(change);
         menu.Items.Add(fork);
+        menu.Items.Add(forkUnderPrimary);
         menu.Opened += (_, _) =>
         {
             change.Items.Clear();
             fork.Items.Clear();
+            forkUnderPrimary.Items.Clear();
+            // On the primary itself this would be the same as a plain fork.
+            forkUnderPrimary.Visibility = CanForkUnderPrimary(SelectedTab) ? Visibility.Visible : Visibility.Collapsed;
             if (SelectedTab is not { } source) return;
             foreach (var agent in AgentProfiles.All)
             {
@@ -333,17 +352,25 @@ public partial class WorkspaceWindow
                     change.Items.Add(item);
                 }
                 var child = new MenuItem { Header = header, IsEnabled = installed };
-                child.Click += async (_, _) =>
-                {
-                    try
-                    {
-                        ConnectHandoffTarget(agent);
-                        await ForkWithContextAsync(source, agent, source.Cwd, UniqueName(agent), null, select: true);
-                    }
-                    catch (Exception ex) { Notice($"Couldn't fork '{source.Title}': {ex.Message}"); }
-                };
+                child.Click += async (_, _) => await ForkFromMenuAsync(source, agent, underPrimary: false);
                 fork.Items.Add(child);
+                var primaryChild = new MenuItem { Header = header, IsEnabled = installed };
+                primaryChild.Click += async (_, _) => await ForkFromMenuAsync(source, agent, underPrimary: true);
+                forkUnderPrimary.Items.Add(primaryChild);
             }
         };
+    }
+
+    internal bool CanForkUnderPrimary(HostedTab? source) => source is { IsPrimary: false } && Primary is not null;
+
+    private async Task ForkFromMenuAsync(HostedTab source, AgentKind agent, bool underPrimary)
+    {
+        try
+        {
+            ConnectHandoffTarget(agent);
+            var under = !underPrimary ? null : Primary ?? throw new InvalidOperationException("The primary session isn't open.");
+            await ForkWithContextAsync(source, agent, source.Cwd, UniqueName(agent), null, select: true, under: under);
+        }
+        catch (Exception ex) { Notice($"Couldn't fork '{source.Title}': {ex.Message}"); }
     }
 }

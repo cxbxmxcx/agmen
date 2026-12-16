@@ -134,6 +134,8 @@ Right-click a tab's card and choose **Continue with another agent**. Pick the ag
 
 Choose **Fork as child with context** on the card to keep working in the source tab and give a new child the conversation so far. The child can use the same agent or another one. Later turns stay in their respective sessions. **New child session** and ordinary `spawn_child` start fresh by default.
 
+Choose **Fork under primary with context** to give the copy to the primary session instead. The new session has the same conversation and folder, but it is a child of the primary: it reports there, and it stays open when you close the tab you forked. The choice appears on every card except the primary's own, while a primary is open.
+
 Both actions carry forward recorded user and assistant messages, tool calls and results, and any previously inherited history. The new agent reads the snapshot in pages with `read_handoff`. Attachments appear as markers. Agmen skips private reasoning, system records and recognized credential fields in structured tool data. The amount of tool output available depends on what the source CLI recorded.
 
 ### Share an excerpt with a sibling

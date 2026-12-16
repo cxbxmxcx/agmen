@@ -72,13 +72,19 @@ public static class AgentProfiles
     /// The installed command, found on PATH: claude.exe, codex.cmd (the npm wrapper), kimi.exe,
     /// agy.exe. Null when the agent isn't installed.
     /// </summary>
-    public static string? Locate(AgentKind agent) => FindOnPath(agent switch
+    public static string? Locate(AgentKind agent) => agent == AgentKind.Codex && CodexStandIn is { } standIn ? standIn : FindOnPath(agent switch
     {
         AgentKind.Codex => "codex.cmd",
         AgentKind.Kimi => "kimi.exe",
         AgentKind.Antigravity => "agy.exe",
         _ => "claude.exe",
     });
+
+    /// <summary>
+    /// A codex.cmd for the tests to launch instead of the installed one. Changing PATH can't do
+    /// this, because a tab rebuilds it from the registry before it starts.
+    /// </summary>
+    internal static string? CodexStandIn { get; set; }
 
     public static bool IsInstalled(AgentKind agent) => Locate(agent) is not null;
 

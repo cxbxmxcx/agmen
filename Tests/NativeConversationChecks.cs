@@ -8,6 +8,7 @@ using System.Windows.Markup;
 using System.Xml.Linq;
 using Agmen.Agents;
 using Agmen.Hosting;
+using Agmen.Orchestration;
 using Agmen.Services;
 
 namespace Agmen.Tests;
@@ -108,6 +109,73 @@ internal static class NativeConversationChecks
         design.Poll();
         Check(ws.SelectedTab == design && design.IsRunning && design.CurrentPid == originalPid && await Read(design) == designHistory,
             "A failed replacement lost the original process, selection or history.");
+
+        await ForkUnderPrimary(ws, design, Read);
+    }
+
+    /// <summary>
+    /// Fork a nested session under the primary through the real launch path, with a script that
+    /// only waits standing in for Codex. The primary changes agents while the fork is starting.
+    /// </summary>
+    private static async Task ForkUnderPrimary(WorkspaceWindow ws, HostedTab source, Func<HostedTab, Task<string>> read)
+    {
+        if (AgentProfiles.FindOnPath("node.exe") is null)
+        {
+            Console.WriteLine("Skipped the fork under the primary: node.exe isn't on PATH.");
+            return;
+        }
+        Check(!ws.CanForkUnderPrimary(source), "The menu offered a fork under a primary that isn't open.");
+        var primary = new HostedTab(PrimarySetup.Folder, null, isPrimary: true, agent: AgentKind.Claude) { IsCollapsed = true };
+        ws.AddTab(primary, false);
+        Check(ws.CanForkUnderPrimary(source) && !ws.CanForkUnderPrimary(primary) && !ws.CanForkUnderPrimary(null),
+            "The menu offered the fork under the primary on the wrong cards.");
+        // Build the card's real menu and run its Opened handlers without showing it.
+        System.Windows.Controls.MenuItem ForkItem(HostedTab card)
+        {
+            ws.FocusTab(card);
+            var menu = (System.Windows.Controls.ContextMenu)typeof(WorkspaceWindow)
+                .GetMethod("BuildTabMenu", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(ws, null)!;
+            menu.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.ContextMenu.OpenedEvent));
+            return menu.Items.OfType<System.Windows.Controls.MenuItem>().Single(i => i.Header as string == "Fork under primary with context");
+        }
+        Check(ForkItem(source) is { Visibility: Visibility.Visible, IsEnabled: true } offered && offered.Items.Count == AgentProfiles.All.Count()
+            && ForkItem(primary).Visibility == Visibility.Collapsed, "The card menu did not show the fork under the primary correctly.");
+        ws.FocusTab(source);
+
+        var bin = Path.Combine(AppPaths.DataDir, "codex-stand-in");
+        var script = Path.Combine(bin, "node_modules", "@openai", "codex", "bin", "codex.js");
+        Directory.CreateDirectory(Path.GetDirectoryName(script)!);
+        File.WriteAllText(Path.Combine(bin, "codex.cmd"), "@exit /b 1");
+        File.WriteAllText(script, "if (!process.argv.includes('--help')) setTimeout(() => {}, 60000);");
+        AgentProfiles.CodexStandIn = Path.Combine(bin, "codex.cmd");
+        HostedTab? fork = null;
+        try
+        {
+            var forking = ws.ForkWithContextAsync(source, AgentKind.Codex, source.Cwd, "codex-fork", null, select: true, under: primary);
+            Check(!forking.IsCompleted, "The fork was published before its process started.");
+            var switched = WorkspaceWindow.NewContinuation(primary, AgentKind.Kimi, null);
+            ws.ReplaceTab(primary, switched);
+            fork = await forking;
+            Check(ws.ParentOf(fork) == switched && ws.ChildrenOf(source).Count == 0 && ws.DepthOf(fork) == 1 && fork.IsRunning,
+                "The fork did not start as a direct child of the primary.");
+            Check(fork.Cwd == source.Cwd && fork.SessionId is null && await read(fork) == await read(source),
+                "The fork under the primary did not get its source's folder and conversation.");
+            Check(ws.SelectedTab == fork && !switched.IsCollapsed, "The fork was not selected under an unfolded primary.");
+
+            try
+            {
+                await ws.ForkWithContextAsync(source, AgentKind.Codex, source.Cwd, "codex-orphan", null,
+                    under: new HostedTab(source.Cwd, null, knownTitle: "closed"));
+                throw new Exception("A fork went under a tab that isn't open.");
+            }
+            catch (InvalidOperationException) { }
+            Check(ws.Tabs.All(t => t.Title != "codex-orphan"), "A refused fork left its tab behind.");
+        }
+        finally
+        {
+            AgentProfiles.CodexStandIn = null;
+            fork?.Stop();
+        }
     }
 
     private static void Check(bool condition, string message)
