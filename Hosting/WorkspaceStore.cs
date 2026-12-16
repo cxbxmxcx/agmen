@@ -11,11 +11,13 @@ namespace Agmen.Hosting;
 /// says whether its children are folded away. <paramref name="Model"/> and <paramref name="Effort"/>
 /// are the session's own, such as a parent chose; none means the agent's settings.
 /// <paramref name="FilesHiddenUpTo"/> is set once the user hid the files the session had sent by then.
+/// <paramref name="FlowHost"/> and <paramref name="FlowNode"/> make it a step of that session's workflow.
 /// </summary>
 public sealed record SavedTab(Guid Id, string Cwd, string? SessionId, string? Title, bool Ended, string? Category = null,
                              bool IsPrimary = false, string? Note = null, string? Agent = null,
                              Guid? ParentId = null, bool Collapsed = false, string? Model = null, string? Effort = null,
-                             Guid? HandoffId = null, string? Role = null, DateTimeOffset? FilesHiddenUpTo = null);
+                             Guid? HandoffId = null, string? Role = null, DateTimeOffset? FilesHiddenUpTo = null,
+                             Guid? FlowHost = null, string? FlowNode = null);
 public sealed record SavedBounds(double Left, double Top, double Width, double Height, bool Maximized);
 public sealed record NativeHandoff(Guid HistoryId, Guid? ParentId);
 
@@ -44,6 +46,8 @@ public sealed class WorkspaceState
     public string? Plugin { get; set; }
     /// <summary>The plugin workflow's latest run.</summary>
     public Agmen.Plugins.WorkflowRun? Workflow { get; set; }
+    /// <summary>The workflows sessions hold, by the tab's id.</summary>
+    public Dictionary<Guid, Agmen.Flows.FlowState>? Flows { get; set; }
 
     internal void RememberNativeHandoff(HostedTab tab)
     {

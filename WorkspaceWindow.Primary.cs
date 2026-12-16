@@ -202,6 +202,8 @@ public partial class WorkspaceWindow
     /// </summary>
     private void ReportFinishedTurn(HostedTab tab, OutboxMessage sent, string outcome)
     {
+        // The workflow watches the turns it starts itself.
+        if (sent.Text.StartsWith(Flows.FlowBrief.Tag, StringComparison.Ordinal)) return;
         if (sent.ReportTo is not { } toId || tab.ParentId != toId || sent.CanDeliver?.Invoke() == false
             || _tabs.FirstOrDefault(t => t.Id == toId) is not { } to || to == tab || to.IsEnded) return;
         if (outcome == "idle" && tab.RepliedToParent && tab.ParentId == to.Id)

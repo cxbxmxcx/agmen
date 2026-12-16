@@ -57,6 +57,8 @@ public partial class WorkspaceWindow : Window
         InitPrimary();
         InitHistory();
         InitPlugin();
+        RestoreFlows();
+        FlowPage.Attach(this);
         InitLinks();
 
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
@@ -294,7 +296,7 @@ public partial class WorkspaceWindow : Window
             tab.LaunchEffort = saved.Effort;
             tab.PluginRole = saved.Role;
             tab.FilesHiddenUpTo = saved.FilesHiddenUpTo;
-            ShowRole(tab);
+            (tab.FlowHost, tab.FlowNode) = (saved.FlowHost, saved.FlowNode);
             if (tab.IsPrimary) _tabs.Insert(0, tab);
             else _tabs.Add(tab);
             // Only Claude Code keeps a registry that says whether a conversation is open somewhere else.
@@ -305,6 +307,8 @@ public partial class WorkspaceWindow : Window
             else
                 ScheduleStart(tab, started++);
         }
+        // Now that every session is there: a step's line needs the session that holds its workflow.
+        foreach (var tab in _tabs) ShowRole(tab);
         ReorderTree();
         RefreshTree();
         var selected = _tabs.FirstOrDefault(t => t.Id == _state.Selected && !t.HiddenByCollapse) ?? _tabs.FirstOrDefault();
@@ -481,23 +485,25 @@ public partial class WorkspaceWindow : Window
             Log.Write($"tab {tab.Title}: starting took {watch.ElapsedMilliseconds} ms (setup {prepared} ms)");
     }
 
-    private static void PrepareAgent(HostedTab tab)
+    private void PrepareAgent(HostedTab tab)
     {
+        PrepareFlow(tab);
         if (tab.HandoffId.HasValue) RequireHandoffTarget(tab.Agent, tab.Cwd);
         if (tab.IsPrimary) tab.ExtraArgs = Agmen.Orchestration.PrimarySetup.Prepare(tab.Agent, ActivePlugin);
         else if (tab.Agent == AgentKind.Claude)
-            tab.ExtraArgs = new[]
-            {
+            tab.ExtraArgs =
+            [
+                .. tab.Limits is { } limits ? Flows.FlowLimits.Claude(limits) : [],
                 "--allowedTools", "mcp__agmen", "--mcp-config", ToolServer.ClaudeConfigFile(),
                 "--append-system-prompt", AgentGuide.Text,
-            };
+            ];
     }
 
     private void AttachTerminal(HostedTab tab)
     {
         var ctl = tab.Terminal!;
         // Hidden background terminals keep their real size for the pseudo-console.
-        ctl.Visibility = tab == SelectedTab ? Visibility.Visible : Visibility.Hidden;
+        ctl.Visibility = tab == SelectedTab && !tab.ShowsFlow ? Visibility.Visible : Visibility.Hidden;
         TerminalHost.Children.Add(ctl);
         if (tab == SelectedTab) FocusSelectedTerminalSoon();
     }
@@ -603,6 +609,10 @@ public partial class WorkspaceWindow : Window
         // Before the processes stop: a session that hasn't been matched yet still says which it is.
         foreach (var t in below.Prepend(tab)) t.LearnSessionId();
 
+        // A closed session's workflow is kept for when it comes back, with its run paused.
+        foreach (var t in below.Prepend(tab))
+            if (FlowOf(t.Id) is { } flow) new Flows.FlowEngine(flow).AfterRestart();
+
         // Closed sessions go into the history with their place in the tree, to be reopened later:
         // the primary too, so it can come back with the sessions under it.
         var closed = below.Prepend(tab).Where(t => t.SessionId is not null || t.HandoffId.HasValue)
@@ -653,15 +663,16 @@ public partial class WorkspaceWindow : Window
     private void FocusSelectedTerminalSoon() =>
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
-            if (IsActive) SelectedTab?.Terminal?.Focus();
+            if (!IsActive || SelectedTab is not { } tab) return;
+            if (!tab.ShowsFlow) tab.Terminal?.Focus();
+            else if (!FlowPage.IsKeyboardFocusWithin) FlowPage.Focus();
         });
 
     private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var selected = SelectedTab;
         if (selected is not null && PageShown) LeavePages();
-        foreach (var t in _tabs)
-            if (t.Terminal is { } ctl) ctl.Visibility = t == selected ? Visibility.Visible : Visibility.Hidden;
+        ShowSelected();
         if (selected is not null && IsActive) selected.NeedsAttention = false;
         UpdateChrome();
         RequestSave();
@@ -803,6 +814,7 @@ public partial class WorkspaceWindow : Window
             if (tab.IsBusy || RunningBelow(tab) || tab.HasBackgroundCommand) tab.ClearYourTurn();
         }
         if (changed) RequestSave();
+        FlowTick();
         PumpMessages();
         UpdateChrome();
     }
@@ -817,7 +829,8 @@ public partial class WorkspaceWindow : Window
         UpdateFooter();
         UpdateHistoryTab();
         UpdateWorkflowTab();
-        UpdateFiles(PageShown ? null : tab);
+        UpdateFiles(PageShown || tab is { ShowsFlow: true } ? null : tab);
+        UpdateFlowButtons(PageShown ? null : tab);
         if (_workflowShown)
         {
             HeaderTitle.Text = Run?.Title ?? ActivePlugin?.Name ?? "Workflow";
@@ -1231,7 +1244,8 @@ public partial class WorkspaceWindow : Window
         _state.Tabs = _tabs.Select(t => new SavedTab(
             t.Id, t.Cwd, t.SessionId, t.IsPrimary ? null : t.Title, t.IsEnded, t.HasCategory ? t.Category.ToString() : null,
             t.IsPrimary, t.HasNote ? t.Note : null, t.Agent == AgentKind.Claude ? null : AgentProfiles.Id(t.Agent),
-            t.ParentId, t.IsCollapsed, t.LaunchModel, t.LaunchEffort, t.HandoffId, t.PluginRole, t.FilesHiddenUpTo)).ToList();
+            t.ParentId, t.IsCollapsed, t.LaunchModel, t.LaunchEffort, t.HandoffId, t.PluginRole, t.FilesHiddenUpTo,
+            t.FlowHost, t.FlowNode)).ToList();
         if (Primary is { } primary)
         {
             RememberPrimarySession(primary);

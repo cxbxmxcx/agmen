@@ -144,6 +144,23 @@ public sealed class HostedTab : INotifyPropertyChanged
     /// <summary>A reasoning effort of this session's own; null uses the agent's setting.</summary>
     public string? LaunchEffort { get; set; }
 
+    /// <summary>The session whose workflow this one is a step of, and the step; null for any other session.</summary>
+    public Guid? FlowHost { get; set; }
+    public string? FlowNode { get; set; }
+    /// <summary>What the step may use, set each time the session starts.</summary>
+    internal Flows.FlowTools? Limits { get; set; }
+    /// <summary>The step's settings the session last started with, to notice a change.</summary>
+    internal string? LaunchedWith { get; set; }
+    /// <summary>The pass this session last got; null until it gets one in this run of Agmen.</summary>
+    internal int? FlowPass { get; set; }
+    /// <summary>How many of its turns the workflow has dealt with, out of <see cref="TurnsEnded"/>.</summary>
+    internal int FlowTurnsSeen { get; set; }
+    internal int TurnsEnded { get; private set; }
+    /// <summary>Who started the turn under way or just over: "user", or the sender of a typed message.</summary>
+    internal string TurnStartedBy => _turnStartedBy;
+    /// <summary>The user looks at this session's workflow rather than its terminal.</summary>
+    internal bool ShowsFlow { get; set; }
+
     /// <summary>How the agent starts: the user's settings for it, with this session's own model and effort.</summary>
     private AgentLaunch Launch
     {
@@ -321,8 +338,8 @@ public sealed class HostedTab : INotifyPropertyChanged
                 if (SessionId is not null) cmd.Append(" resume");
                 // Like a Claude Code primary, a Codex one gets Agmen's tools and not the user's other
                 // MCP servers: it directs sessions and does no work of its own.
-                var servers = IsPrimary ? Enumerable.Empty<string>() : SharedServers.CodexOverrides();
-                foreach (var arg in AgentSettings.CodexArgs(Launch).Concat(ToolServer.CodexOverrides(IsPrimary)).Concat(servers))
+                var servers = IsPrimary ? Enumerable.Empty<string>() : Limits is { } some ? Flows.FlowLimits.CodexShared(some) : SharedServers.CodexOverrides();
+                foreach (var arg in (Limits is { } limits ? Flows.FlowLimits.Codex(Launch, limits) : AgentSettings.CodexArgs(Launch)).Concat(ToolServer.CodexOverrides(IsPrimary)).Concat(servers))
                     cmd.Append(' ').Append(QuoteArg(arg));
                 if (SessionId is not null) cmd.Append(' ').Append(QuoteArg(SessionId));
                 else if (prompt is not null)
@@ -563,6 +580,7 @@ public sealed class HostedTab : INotifyPropertyChanged
         else if (_lastStatus == "waiting" && AtRest(status) && _busyIsWork) alert = "finished";
         // A turn its parent started is the parent's to follow up, not the user's.
         if (alert == "finished" && _turnStartedBy == "parent") alert = null;
+        if (_lastStatus is "busy" or "waiting" && AtRest(status)) TurnsEnded++;
         if (_lastStatus is "busy" or "waiting" && AtRest(status) && _inFlight is not null && _inFlightStarted)
         {
             _turnReport = (_inFlight, "idle");
@@ -751,6 +769,26 @@ public sealed class HostedTab : INotifyPropertyChanged
         if (message.Key is not null) _outbox.RemoveAll(m => m.Key == message.Key);
         _outbox.Add(message);
         RaiseQueue();
+    }
+
+    /// <summary>A message waits to go in, or went in and hasn't started its turn yet.</summary>
+    internal bool MessageUnderWay => _outbox.Count > 0 || _deliveredAt is not null;
+
+    /// <summary>The session has been at its prompt for at least this long.</summary>
+    internal bool AtRestFor(TimeSpan time) => IsRunning && AtRest(_lastStatus) && DateTime.Now - _restSince >= time;
+
+    /// <summary>Take back queued messages that no longer apply.</summary>
+    internal void DropMessages(Predicate<OutboxMessage> which)
+    {
+        if (_outbox.RemoveAll(which) > 0) RaiseQueue();
+    }
+
+    /// <summary>Press Esc, which stops the turn under way in every agent.</summary>
+    internal void Interrupt()
+    {
+        if (State != TabState.Running || Terminal?.ConPTYTerm is not { } term) return;
+        term.WriteToTerm("\x1b");
+        Log.Write($"tab {ShortId}: interrupted by its workflow");
     }
 
     public int ClearQueue()
@@ -1344,6 +1382,7 @@ public sealed class HostedTab : INotifyPropertyChanged
     {
         "waiting" => "needs input",
         "trust" => "trust folder?",
+        "workflow" => "workflow",
         "ended" => "ended",
         _ => "your turn",
     };

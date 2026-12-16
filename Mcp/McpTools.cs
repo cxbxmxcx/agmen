@@ -44,8 +44,17 @@ public static class McpTools
         "list_skills", "read_skill", "workflow_status", "report_stage", "start_workflow", "advance_workflow", "create_worktree",
     };
 
-    /// <summary>What the workspace adds to the tools: a plugin, and whether it may make git worktrees.</summary>
-    public sealed record Features(bool Plugin, bool Worktrees)
+    /// <summary>Tools only a session that is a step of a workflow gets: its task, and handing work on.</summary>
+    public static readonly HashSet<string> NodeOnly = new(StringComparer.Ordinal) { "get_node_task", "finish_node", "ask_node" };
+
+    /// <summary>Tools a step doesn't get: it can't change or run the workflow that judges it.</summary>
+    public static readonly HashSet<string> NotForNodes = new(StringComparer.Ordinal) { "set_workflow", "run_workflow" };
+
+    /// <summary>
+    /// What the workspace adds to the tools: a plugin, and whether it may make git worktrees. And
+    /// whether the session is a step of another session's workflow, and may start children.
+    /// </summary>
+    public sealed record Features(bool Plugin, bool Worktrees, bool Node = false, bool Children = true)
     {
         public static readonly Features None = new(false, false);
     }
@@ -53,8 +62,132 @@ public static class McpTools
     private const string Colors = """["bug", "planning", "execution", "ready", "none"]""";
     private const string Agents = """["claude", "codex", "kimi", "antigravity"]""";
 
+    private const string Field = """
+        { "type": "object", "additionalProperties": false, "properties": { "name": { "type": "string" },
+          "type": { "type": "string", "enum": ["text", "number", "yesno", "list", "file"] },
+          "description": { "type": "string" }, "required": { "type": "boolean" } }, "required": ["name"] }
+        """;
+
     private static readonly string CatalogJson = """
     [
+      {
+        "name": "get_node_task",
+        "title": "Get your step's task",
+        "description": "You are a step of a workflow. Get your task: your instructions, what good looks like, the results handed to you, and the output to hand back. Call it whenever an [Agmen workflow] message tells you that you have work.",
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+        "annotations": { "readOnlyHint": true }
+      },
+      {
+        "name": "finish_node",
+        "title": "Hand back your result",
+        "description": "Finish your step's pass and hand its result to the workflow, which sends it to the next step. Call it once, when the work is done. Agmen checks the output against the form get_node_task gives, and tells you what to correct.",
+        "inputSchema": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "outcome": { "type": "string", "enum": ["done", "pass", "fail", "blocked"], "description": "done for a work step. pass or fail for a gate. blocked when something you can't solve stops you." },
+            "summary": { "type": "string", "description": "What you did and what the next step needs to know; for a fail, each thing to change; for blocked, what you need." },
+            "output": { "type": "object", "description": "The fields get_node_task lists, by name." }
+          },
+          "required": ["outcome", "summary"]
+        }
+      },
+      {
+        "name": "ask_node",
+        "title": "Ask a helper step",
+        "description": "Hand a piece of work, such as a review, to one of the helpers get_node_task lists. End your turn after it: the result comes back to you as a message, and then you go on with your step.",
+        "inputSchema": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "node": { "type": "string", "description": "The helper's id." },
+            "request": { "type": "string", "description": "What to do, with all the context it needs: it doesn't see your conversation." }
+          },
+          "required": ["node", "request"]
+        }
+      },
+      {
+        "name": "get_workflow",
+        "title": "Show your session's workflow",
+        "description": "Show the workflow this session holds, or is a step of: its definition in the form set_workflow takes, the run, and each step's state and latest result.",
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+        "annotations": { "readOnlyHint": true }
+      },
+      {
+        "name": "set_workflow",
+        "title": "Make or change your workflow",
+        "description": "Turn this session into a workflow, or replace its workflow with a changed one. Do it only when the user asks. Each step is a child session of its own, and Agmen carries results along the links. Read get_workflow first when there is one, and pass the whole definition back with your changes. A run under way goes on with the new definition. The user sees it in this session's Workflow tab and can edit it there.",
+        "inputSchema": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "workflow": {
+              "type": "object", "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string" },
+                "description": { "type": "string" },
+                "nodes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object", "additionalProperties": false,
+                    "properties": {
+                      "id": { "type": "string", "description": "Short and stable: letters, digits, dots, dashes." },
+                      "name": { "type": "string" },
+                      "kind": { "type": "string", "enum": ["work", "gate", "user"], "description": "work does a task. gate judges the work before it, pass or fail. user waits for the user's decision, with no session." },
+                      "agent": { "type": "string", "enum": AGENTS },
+                      "model": { "type": "string" },
+                      "effort": { "type": "string" },
+                      "instructions": { "type": "string", "description": "The core instructions. The step doesn't see this conversation, so they stand alone." },
+                      "good": { "type": "string", "description": "What good looks like. A gate measures the work against this, so make it checkable." },
+                      "inputs": { "type": "array", "items": FIELD, "description": "What the step expects from the steps before it. Use the names they hand it over under." },
+                      "output": { "type": "string", "description": "The final output, in words." },
+                      "outputs": { "type": "array", "items": FIELD, "description": "The named parts of the output. Agmen refuses a result without them." },
+                      "tools": {
+                        "type": "object", "additionalProperties": false, "description": "What the step may use. Everything but children is on by default.",
+                        "properties": {
+                          "edit": { "type": "boolean" }, "commands": { "type": "boolean" }, "web": { "type": "boolean" },
+                          "children": { "type": "boolean", "description": "Start sessions or subagents of its own." },
+                          "servers": { "type": "array", "items": { "type": "string" }, "description": "Only these MCP servers; leave out for all." }
+                        }
+                      },
+                      "helpers": { "type": "array", "items": { "type": "string" }, "description": "Ids of steps it may ask for a piece of work with ask_node." },
+                      "fresh": { "type": "boolean", "description": "Start a new session on every pass, so a judge isn't swayed by its earlier verdicts." },
+                      "startOnAny": { "type": "boolean", "description": "Start on the first result that arrives instead of waiting for all." },
+                      "folder": { "type": "string", "description": "Default: this session's folder." },
+                      "x": { "type": "number" }, "y": { "type": "number" }
+                    },
+                    "required": ["id", "name"]
+                  }
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "type": "object", "additionalProperties": false,
+                    "properties": {
+                      "from": { "type": "string" }, "to": { "type": "string" },
+                      "when": { "type": "string", "enum": ["always", "pass", "fail"], "description": "pass and fail only from a gate or user step." },
+                      "maxPasses": { "type": "integer", "minimum": 1, "maximum": 20, "description": "How many times a run may take it. A link that closes a loop needs one." },
+                      "atLimit": { "type": "string", "enum": ["ask", "continue", "stop"], "description": "Then: ask the user, go on as if it had passed, or stop the run." }
+                    },
+                    "required": ["from", "to"]
+                  }
+                }
+              },
+              "required": ["name", "nodes"]
+            }
+          },
+          "required": ["workflow"]
+        }
+      },
+      {
+        "name": "run_workflow",
+        "title": "Run your workflow",
+        "description": "Start this session's workflow on a task, or pause, continue or stop its run. Do it only when the user asks. A run starts a session for each step. When it ends, its result comes to you as a message, so end your turn after starting it.",
+        "inputSchema": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "action": { "type": "string", "enum": ["start", "pause", "continue", "stop"], "description": "Default: start." },
+            "task": { "type": "string", "description": "For start: what this run should do. Every step sees it, so include the context it needs." }
+          }
+        }
+      },
       {
         "name": "whoami",
         "title": "Where am I in the tree",
@@ -328,7 +461,7 @@ public static class McpTools
         }
       }
     ]
-    """.Replace("COLORS", Colors).Replace("AGENTS", Agents);
+    """.Replace("COLORS", Colors).Replace("AGENTS", Agents).Replace("FIELD", Field);
 
     private static readonly JsonArray Parsed = (JsonArray)JsonNode.Parse(CatalogJson)!;
 
@@ -341,6 +474,8 @@ public static class McpTools
         features ??= Features.None;
         if (PluginOnly.Contains(tool) && !features.Plugin) return false;
         if (tool == "create_worktree" && !features.Worktrees) return false;
+        if (tool == "spawn_child" && !features.Children) return false;
+        if (features.Node ? NotForNodes.Contains(tool) : NodeOnly.Contains(tool)) return false;
         return role switch
         {
             "primary" => Names.Contains(tool),

@@ -104,7 +104,7 @@ public static class McpServer
             var answer = ControlChannel.CallHostAsync("agmen:role", new JsonObject { ["client"] = client?.DeepClone() }, TimeSpan.FromSeconds(5))
                 .GetAwaiter().GetResult();
             static bool Flag(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var b) && b;
-            return (Str(answer["role"]) ?? "none", new McpTools.Features(Flag(answer["plugin"]), Flag(answer["worktrees"])));
+            return (Str(answer["role"]) ?? "none", new McpTools.Features(Flag(answer["plugin"]), Flag(answer["worktrees"]), Flag(answer["node"]), !Flag(answer["no_children"])));
         }
         catch (Exception) { return ("none", McpTools.Features.None); }
     }

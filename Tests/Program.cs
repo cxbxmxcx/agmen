@@ -48,6 +48,7 @@ internal static class Program
             RegistryLookupChecks.Run();
             PromptInputChecks.Run();
             PluginChecks.Run();
+            FlowChecks.Run();
             WorkspaceChecks.Run();
             SharingChecks.Run();
             IdentityChecks.Run();

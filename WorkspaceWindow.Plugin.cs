@@ -54,6 +54,7 @@ public partial class WorkspaceWindow
         else if (plugin.Role(tab.PluginRole) is { } role)
             tab.RoleLine = role.Label + (role.Skills.Count == 0 ? "" : "  ·  " + string.Join(", ", role.Skills));
         else tab.RoleLine = "";
+        if (tab.RoleLine.Length == 0) tab.RoleLine = FlowLine(tab);
     }
 
     /// <summary>Run a plugin in this workspace, or none. Sessions started from now on get its tools; the primary needs a restart for its instructions.</summary>

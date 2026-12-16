@@ -61,6 +61,9 @@ public partial class WorkspaceWindow
         destination.Category = source.Category;
         destination.Note = source.Note;
         destination.RepliedToParent = source.RepliedToParent;
+        (destination.FlowHost, destination.FlowNode, destination.FlowPass) = (source.FlowHost, source.FlowNode, source.FlowPass);
+        destination.ShowsFlow = source.ShowsFlow;
+        destination.RoleLine = source.RoleLine;
     }
 
     // A fork can capture a running turn, including the turn that calls spawn_child. A switch
@@ -204,7 +207,7 @@ public partial class WorkspaceWindow
 
     // Populate the terminal's command and MCP configuration while the old tab is intact.
     // The native process starts only when its terminal is attached to the window.
-    private static void StageHandoff(HostedTab tab)
+    private void StageHandoff(HostedTab tab)
     {
         if (tab.HandoffId is null) RequireHandoffTarget(tab.Agent, tab.Cwd);
         PrepareAgent(tab);

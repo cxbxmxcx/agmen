@@ -79,12 +79,18 @@ public sealed partial class Orchestrator
                 "start_workflow" => await OnUi(() => StartWorkflow(args)),
                 "advance_workflow" => await OnUi(() => AdvanceWorkflow(args)),
                 "create_worktree" => await CreateWorktreeAsync(args),
+                "get_node_task" => await OnUi(() => GetNodeTask(ActiveCaller())),
+                "finish_node" => await OnUi(() => FinishNode(ActiveCaller(), args)),
+                "ask_node" => await OnUi(() => AskNode(ActiveCaller(), args)),
+                "get_workflow" => await OnUi(() => GetWorkflow(ActiveCaller())),
+                "set_workflow" => await OnUi(() => SetWorkflow(ActiveCaller(), args)),
+                "run_workflow" => await OnUi(() => RunWorkflow(ActiveCaller(), args)),
                 _ => throw new ToolError($"Agmen has no tool called '{tool}'."),
             };
             Log.Write($"tools: {who} {tool} ({watch.ElapsedMilliseconds} ms)");
             return new JsonObject { ["ok"] = true, ["text"] = text };
         }
-        catch (ToolError e)
+        catch (Exception e) when (e is ToolError or Flows.FlowError)
         {
             Log.Write($"tools: {who} {tool} refused: {e.Message}");
             return new JsonObject { ["ok"] = false, ["text"] = e.Message };
@@ -138,6 +144,8 @@ public sealed partial class Orchestrator
             ["ok"] = true, ["role"] = role, ["text"] = role,
             ["plugin"] = plugin is not null,
             ["worktrees"] = plugin?.Capabilities.Contains("worktrees") == true,
+            ["node"] = tab is not null && _ws.NodeOf(tab) is not null,
+            ["no_children"] = tab is not null && _ws.NodeOf(tab) is { Node.Tools.Children: false },
         };
     }
 
@@ -302,6 +310,8 @@ public sealed partial class Orchestrator
 
     private async Task<string> SpawnChildAsync(HostedTab parent, JsonObject args)
     {
+        if (_ws.NodeOf(parent) is { Node.Tools.Children: false })
+            throw new ToolError("Your step may not start sessions of its own. The user sets that in the Workflow tab. Use ask_node if you have helpers.");
         var resume = Str(args, "resume_session_id")?.Trim();
         if (string.IsNullOrEmpty(resume)) resume = null;
         bool inherit = args.ContainsKey("inherit_context")

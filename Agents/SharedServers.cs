@@ -17,7 +17,11 @@ namespace Agmen.Agents;
 public static class SharedServers
 {
     /// <summary>One server, under a name every agent accepts. A remote one has a Url and no Command.</summary>
-    public sealed record Server(string Name, string? Command, string[] Args, JsonObject? Env, string? Url, string Transport, JsonObject? Headers);
+    public sealed record Server(string Name, string? Command, string[] Args, JsonObject? Env, string? Url, string Transport, JsonObject? Headers)
+    {
+        /// <summary>The name as Claude Code's config has it, which its tools are called by.</summary>
+        public string RawName { get; init; } = Name;
+    }
 
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private static string ClaudeConfig => Path.Combine(Home, ".claude.json");
@@ -69,9 +73,9 @@ public static class SharedServers
         {
             if (Str(def["command"]) is not { } command) return null;
             var args = def["args"] is JsonArray a ? a.Select(Str).OfType<string>().ToArray() : Array.Empty<string>();
-            return new Server(name, command, args, env, null, transport, null);
+            return new Server(name, command, args, env, null, transport, null) { RawName = rawName };
         }
-        return transport is "http" or "sse" && url is not null ? new Server(name, null, Array.Empty<string>(), null, url, transport, headers) : null;
+        return transport is "http" or "sse" && url is not null ? new Server(name, null, Array.Empty<string>(), null, url, transport, headers) { RawName = rawName } : null;
     }
 
     private static string Identity(Server s) =>
@@ -127,13 +131,14 @@ public static class SharedServers
     /// headers hold values is left out, since they can be secrets that would show on the command line
     /// and in Agmen's log; so is SSE, which Codex doesn't speak.
     /// </summary>
-    public static IEnumerable<string> CodexOverrides()
+    public static IEnumerable<string> CodexOverrides(Func<Server, bool>? only = null)
     {
         string config;
         try { config = File.Exists(CodexConfig) ? File.ReadAllText(CodexConfig).Replace(@"\\", @"\") : ""; }
         catch (Exception) { config = ""; }
         foreach (var s in Load())
         {
+            if (only?.Invoke(s) == false) continue;
             // Codex's own entry wins: one by the same name, or one naming the same command and script, or URL.
             bool own = Regex.IsMatch(config, $@"^\s*\[mcp_servers\.(""?){Regex.Escape(s.Name)}\1\]", RegexOptions.Multiline | RegexOptions.IgnoreCase)
                        || (s.Command is not null
