@@ -287,7 +287,7 @@ public partial class WorkspaceWindow : Window
                 : new HostedTab(saved.Cwd, saved.SessionId, saved.Id, saved.Title, TabCategories.Parse(saved.Category), agent: agent);
             tab.Note = saved.Note ?? "";
             tab.HandoffId = saved.HandoffId ?? HandoffForNative(agent, saved.SessionId);
-            if (saved.HandoffId.HasValue && saved.SessionId is null) tab.InitialPrompt = HandoffPrompt();
+            if (saved.HandoffId.HasValue && saved.SessionId is null) tab.InitialPrompt = HandoffPrompt(saved.HandoffId);
             tab.ParentId = saved.IsPrimary ? null : saved.ParentId;
             tab.IsCollapsed = saved.Collapsed;
             tab.LaunchModel = saved.Model;

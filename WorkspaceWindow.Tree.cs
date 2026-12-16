@@ -78,10 +78,10 @@ public partial class WorkspaceWindow
         {
             if (firstMessage is null)
             {
-                tab.InitialPrompt = HandoffPrompt();
+                tab.InitialPrompt = HandoffPrompt(handoffId);
                 return tab;
             }
-            firstMessage = HandoffPrompt() + "\n\n" + firstMessage;
+            firstMessage = HandoffPrompt(handoffId) + "\n\n" + firstMessage;
         }
         if (firstMessage is not null)
         {

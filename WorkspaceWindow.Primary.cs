@@ -83,7 +83,7 @@ public partial class WorkspaceWindow
                 && (previous is not null ? Same(e.SessionId, previous) : e.HandoffId == inherited));
         var tab = NewPrimaryTab(agent, previous, closed is not null && _tabs.All(t => t.Id != closed.TabId) ? closed.TabId : Guid.NewGuid());
         tab.HandoffId = inherited;
-        if (previous is null) tab.InitialPrompt = inherited.HasValue ? HandoffPrompt() : PrimarySetup.FirstStartPrompt(agent, 0);
+        if (previous is null) tab.InitialPrompt = inherited.HasValue ? HandoffPrompt(inherited) : PrimarySetup.FirstStartPrompt(agent, 0);
         _tabs.Insert(0, tab);
         _state.PrimaryAgent = AgentProfiles.Id(agent);
         RefreshTree();

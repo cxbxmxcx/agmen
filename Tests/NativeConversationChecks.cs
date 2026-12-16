@@ -91,6 +91,11 @@ internal static class NativeConversationChecks
         Check(reviewHistory.Contains("original decision") && reviewHistory.Contains("private review") && !reviewHistory.Contains("private design"),
             "The second process did not receive its own fork.");
 
+        var hit = JsonNode.Parse(await Call(design, "search_handoff", new() { ["query"] = "ORIGINAL decision" }))!["matches"]!.AsArray().Single()!;
+        Check(hit["text"]!.GetValue<string>().Contains("original decision"), "The search tool did not find the first agent's work.");
+        Check((int)JsonNode.Parse(await Call(design, "search_handoff", new() { ["query"] = "private review" }))!["total"]! == 0,
+            "The search tool crossed into a sibling's branch.");
+
         await Call(design, "message_sibling", new() { ["sibling"] = review.Id.ToString(), ["message"] = "Review the two edge cases." });
         // Inspect the actual queued envelope without delivering keystrokes to a sleeping process.
         var outbox = (List<OutboxMessage>)typeof(HostedTab).GetField("_outbox", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(review)!;

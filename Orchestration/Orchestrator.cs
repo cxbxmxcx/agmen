@@ -62,6 +62,7 @@ public sealed partial class Orchestrator
                 "list_siblings" => await OnUi(() => ListSiblings(ActiveCaller(), args)),
                 "message_sibling" => await OnUi(() => MessageSibling(ActiveCaller(), args)),
                 "read_handoff" => await ReadHandoffAsync(await OnUi(() => ActiveCaller().HandoffId), args),
+                "search_handoff" => await SearchHandoffAsync(await OnUi(() => ActiveCaller().HandoffId), args),
                 "message_child" => await OnUi(() => MessageChild(from, args)),
                 "read_child" => await ReadAsync(() => Target.Of(ResolveChild(from, Str(args, "child"))), args),
                 "message_parent" => await OnUi(() => MessageParent(from, args)),
@@ -164,7 +165,7 @@ public sealed partial class Orchestrator
         var sb = new StringBuilder();
         sb.Append($"You are {NameOf(tab)}, {AgentProfiles.WithArticle(tab.Agent)} session in an Agmen tab, working in {tab.Cwd}. ");
         if (tab.IsPrimary) sb.Append("You are the primary session, at the top of the user's session tree. ");
-        if (tab.HandoffId.HasValue) sb.Append("Your inherited conversation is available through read_handoff. ");
+        if (tab.HandoffId.HasValue) sb.Append("Your inherited conversation is available through read_handoff and search_handoff. ");
         sb.AppendLine(_ws.ParentOf(tab) is { } parent
             ? $"Your parent is {NameOf(parent)}, {AgentProfiles.WithArticle(parent.Agent)} session; report to it with message_parent."
             : "You have no parent session: you work for the user directly.");
@@ -274,16 +275,29 @@ public sealed partial class Orchestrator
     private static Task<string> ReadHandoffAsync(Guid? handoffId, JsonObject args)
     {
         if (args.Any(p => p.Key is not ("offset" or "count"))) throw new ToolError("read_handoff takes only offset and count.");
-        int PageArgument(string name, int fallback, int min, int max)
-        {
-            if (!args.ContainsKey(name)) return fallback;
-            if (args[name] is JsonValue v && v.TryGetValue<int>(out var number) && number >= min && number <= max)
-                return number;
-            throw new ToolError($"{name} must be an integer between {min} and {max}.");
-        }
-        int offset = PageArgument("offset", 0, 0, int.MaxValue);
-        int count = PageArgument("count", 8192, 1, 16384);
+        int offset = IntegerIn(args, "offset", 0, 0, int.MaxValue);
+        int count = IntegerIn(args, "count", 8192, 1, 16384);
         return Task.Run(() => ConversationHistory.Read(handoffId, offset, count));
+    }
+
+    private static Task<string> SearchHandoffAsync(Guid? handoffId, JsonObject args)
+    {
+        if (args.Any(p => p.Key is not ("query" or "limit" or "before"))) throw new ToolError("search_handoff takes only query, limit and before.");
+        var query = Str(args, "query")?.Trim() ?? "";
+        if (query.Length is < 2 or > 200 || query.Contains('\n'))
+            throw new ToolError("query must be 2 to 200 characters of text on one line.");
+        if (handoffId is null) throw new ToolError("Your tab has no inherited conversation to search.");
+        int limit = IntegerIn(args, "limit", 8, 1, 20);
+        int before = IntegerIn(args, "before", int.MaxValue, 0, int.MaxValue);
+        return Task.Run(() => ConversationHistory.Search(handoffId, query, limit, before));
+    }
+
+    private static int IntegerIn(JsonObject args, string name, int fallback, int min, int max)
+    {
+        if (!args.ContainsKey(name)) return fallback;
+        if (args[name] is JsonValue v && v.TryGetValue<int>(out var number) && number >= min && number <= max)
+            return number;
+        throw new ToolError($"{name} must be an integer between {min} and {max}.");
     }
 
     private async Task<string> SpawnChildAsync(HostedTab parent, JsonObject args)

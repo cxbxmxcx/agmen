@@ -180,7 +180,7 @@ public sealed class HostedTab : INotifyPropertyChanged
     {
         Stop();
         LoginEnvironment.Apply();   // the child inherits our environment, so refresh it from the registry
-        if (SessionId is null && HandoffId.HasValue && !HasQueuedKey("handoff")) InitialPrompt ??= WorkspaceWindow.HandoffPrompt();
+        if (SessionId is null && HandoffId.HasValue && !HasQueuedKey("handoff")) InitialPrompt ??= WorkspaceWindow.HandoffPrompt(HandoffId);
         bool withPrompt;
         var commandLine = Agent == AgentKind.Claude ? ClaudeCommand(out withPrompt) : OtherAgentCommand(out withPrompt);
         if (commandLine is null) return null;
@@ -280,7 +280,7 @@ public sealed class HostedTab : INotifyPropertyChanged
         {
             Log.Write($"tab {ShortId}: {SessionId} has no saved conversation yet, starting a new session instead");
             SessionId = null;
-            if (HandoffId.HasValue) InitialPrompt ??= WorkspaceWindow.HandoffPrompt();
+            if (HandoffId.HasValue) InitialPrompt ??= WorkspaceWindow.HandoffPrompt(HandoffId);
         }
 
         var cmd = new System.Text.StringBuilder(Quote(claude));

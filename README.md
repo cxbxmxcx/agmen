@@ -113,6 +113,7 @@ Agmen 0.2.2 was last run with Claude Code 2.1.331 as the primary, and Codex 0.17
   |---|---|
   | `spawn_child` | Starts a child with its first task. Set `inherit_context: true` to fork the caller's conversation. Use `resume_session_id` separately to reopen a native session |
   | `read_handoff` | Reads the history the calling tab inherited. Start at offset zero and use each page's `next_offset` until `end` is true |
+  | `search_handoff` | Finds text anywhere in that history, newest first, with the offset to read on from |
   | `list_siblings` | Lists the caller's siblings when their shared parent is a top-level tab |
   | `message_sibling` | Sends supplied text to one sibling by tab ID or unique full name |
   | `message_child` | Sends a child a message |
@@ -136,7 +137,7 @@ Choose **Fork as child with context** on the card to keep working in the source 
 
 Choose **Fork under primary with context** to give the copy to the primary session instead. The new session has the same conversation and folder, but it is a child of the primary: it reports there, and it stays open when you close the tab you forked. The choice appears on every card except the primary's own, while a primary is open.
 
-Both actions carry forward recorded user and assistant messages, tool calls and results, and any previously inherited history. The new agent reads the snapshot in pages with `read_handoff`. Attachments appear as markers. Agmen skips private reasoning, system records and recognized credential fields in structured tool data. The amount of tool output available depends on what the source CLI recorded.
+Both actions carry forward recorded user and assistant messages, tool calls and results, and any previously inherited history. The new agent reads the snapshot in pages with `read_handoff`. When it is longer than about 400,000 characters, the agent starts with its opening and its most recent part, and finds anything else with `search_handoff`. Attachments appear as markers. Agmen skips private reasoning, system records and recognized credential fields in structured tool data. The amount of tool output available depends on what the source CLI recorded.
 
 ### Share an excerpt with a sibling
 

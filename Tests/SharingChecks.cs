@@ -9,7 +9,7 @@ public static class SharingChecks
 {
     public static void Run()
     {
-        foreach (string name in new[] { "list_siblings", "message_sibling", "read_handoff" })
+        foreach (string name in new[] { "list_siblings", "message_sibling", "read_handoff", "search_handoff" })
         {
             Check(McpTools.Allowed("tab", name), $"A hosted tab can call {name}.");
             Check(!McpTools.Allowed("none", name), $"An outside session cannot call {name}.");

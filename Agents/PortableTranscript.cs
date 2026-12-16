@@ -199,6 +199,8 @@ internal sealed class PortableTranscript(TextWriter output)
     private static readonly Regex UserRequest = new(@"<USER_REQUEST>([\s\S]*?)</USER_REQUEST>", RegexOptions.Compiled);
     private static readonly Regex HandoffPage = new("""\{\s*"offset"\s*:\s*\d+\s*,\s*"next_offset"\s*:\s*\d+\s*,\s*"end"\s*:\s*(true|false)\s*,\s*"text"\s*:""", RegexOptions.Compiled);
 
+    private static readonly Regex HandoffSearch = new("""\{\s*"query"\s*:\s*"[^\n]*?"total"\s*:\s*\d+\s*,\s*"matches"\s*:\s*\[""", RegexOptions.Compiled);
+
     private void Antigravity(JsonElement row)
     {
         var text = Str(row, "content");
@@ -222,8 +224,9 @@ internal sealed class PortableTranscript(TextWriter output)
                 break;
             case "GENERIC" when Str(row, "source") is null or "MODEL":
                 // Generic steps lack call IDs. Match the page fields as well as the preceding batch.
-                if (antigravityReadHandoff && text?.Contains("next_offset", StringComparison.Ordinal) == true
-                    && HandoffPage.IsMatch(text.Replace("\\\"", "\"")))
+                if (antigravityReadHandoff && text is not null
+                    && (text.Contains("next_offset", StringComparison.Ordinal) && HandoffPage.IsMatch(text.Replace("\\\"", "\""))
+                        || text.Contains("older_before", StringComparison.Ordinal) && HandoffSearch.IsMatch(text.Replace("\\\"", "\""))))
                     text = HandoffReference;
                 ToolResult(Str(row, "call_id"), text, Field(row, "error").ValueKind == JsonValueKind.True);
                 break;
@@ -232,7 +235,8 @@ internal sealed class PortableTranscript(TextWriter output)
 
     private static bool IsHandoffRead(string? name, JsonElement args)
         => name is "read_handoff" or "mcp__agmen__read_handoff" or "mcp__agmen.read_handoff" or "agmen.read_handoff"
-           || name == "call_mcp_tool" && Str(args, "ServerName") == "agmen" && Str(args, "ToolName") == "read_handoff";
+               or "search_handoff" or "mcp__agmen__search_handoff" or "mcp__agmen.search_handoff" or "agmen.search_handoff"
+           || name == "call_mcp_tool" && Str(args, "ServerName") == "agmen" && Str(args, "ToolName") is ("read_handoff" or "search_handoff");
 
     private void ToolCall(string? name, string? id, JsonElement args)
     {

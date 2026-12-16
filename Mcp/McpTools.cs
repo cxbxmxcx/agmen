@@ -14,7 +14,7 @@ public static class McpTools
         "You are the primary session in Agmen, the user's Windows workspace, at the top of their session tree. " +
         "spawn_child starts child sessions under you, of any agent: Claude Code, Codex, Kimi Code or Antigravity. " +
         "Set inherit_context to give a new child a snapshot of your recorded conversation. " +
-        "If you switched agents in this tab, read_handoff gives you the history brought over from the previous agent. " +
+        "If you switched agents in this tab, read_handoff gives you the history brought over from the previous agents, and search_handoff finds text in it. " +
         "message_child, read_child and list_children direct and follow them; you direct only your own children. " +
         "list_sessions and read_session give you a read-only view of every session.";
 
@@ -22,7 +22,7 @@ public static class McpTools
         "Agmen runs this session in a tab of the user's session tree. spawn_child starts child sessions under you, of " +
         "any agent; message_child, read_child and list_children direct and follow them. message_parent reports to the " +
         "session that started you. Set inherit_context on spawn_child to give it a snapshot of your recorded conversation. " +
-        "read_handoff pages through the snapshot you received when forking or switching agents. Children of the same top-level tab can " +
+        "read_handoff pages through the snapshot you received when forking or switching agents, and search_handoff finds text in it. Children of the same top-level tab can " +
         "use list_siblings and message_sibling to share a chosen message or excerpt. whoami shows your place in the tree.";
 
     public const string OutsideInstructions =
@@ -98,6 +98,21 @@ public static class McpTools
             "offset": { "type": "integer", "minimum": 0, "default": 0, "description": "Character offset in your snapshot." },
             "count": { "type": "integer", "minimum": 1, "maximum": 16384, "default": 8192, "description": "Characters to read." }
           }
+        },
+        "annotations": { "readOnlyHint": true }
+      },
+      {
+        "name": "search_handoff",
+        "title": "Search your inherited conversation",
+        "description": "Find text in the conversation snapshot your tab received when forking or switching agents: messages, tool calls and their results, including parts you haven't read. Returns the newest matches first, each with an excerpt and its offset; read_handoff with that offset reads on from there. The search ignores case and matches the exact wording, so try a file name, a command or a distinctive word.",
+        "inputSchema": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "query": { "type": "string", "minLength": 2, "maxLength": 200, "description": "The text to find, on one line." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 20, "default": 8, "description": "Matches to return." },
+            "before": { "type": "integer", "minimum": 0, "description": "Only matches before this offset. Pass older_before from a result to see older matches." }
+          },
+          "required": ["query"]
         },
         "annotations": { "readOnlyHint": true }
       },

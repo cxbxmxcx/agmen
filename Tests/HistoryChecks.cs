@@ -52,6 +52,8 @@ internal static class HistoryChecks
                 {"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"r2","output":"applied"}}
                 {"type":"response_item","payload":{"type":"function_call","name":"mcp__agmen__read_handoff","call_id":"r3","arguments":"{}"}}
                 {"type":"response_item","payload":{"type":"function_call_output","call_id":"r3","output":"REPEATED inherited history"}}
+                {"type":"response_item","payload":{"type":"function_call","namespace":"mcp__agmen","name":"search_handoff","call_id":"r6","arguments":"{\"query\":\"cat\"}"}}
+                {"type":"response_item","payload":{"type":"function_call_output","call_id":"r6","output":"REPEATED search excerpt"}}
                 {"type":"response_item","payload":{"type":"function_call","namespace":"mcp__different","name":"read_handoff","call_id":"r4","arguments":"{}"}}
                 {"type":"response_item","payload":{"type":"function_call_output","call_id":"r4","output":"another server output"}}
                 {"type":"response_item","payload":{"type":"function_call_output","call_id":"r5","output":{"items":[{"type":"reasoning","summary":[{"text":"PRIVATE"}]}]}}}
@@ -81,6 +83,8 @@ internal static class HistoryChecks
                 {"type":"GENERIC","source":"MODEL","content":"agy result"}
                 {"type":"PLANNER_RESPONSE","tool_calls":[{"name":"call_mcp_tool","args":{"ServerName":"agmen","ToolName":"read_handoff"}}]}
                 {"type":"GENERIC","source":"MODEL","content":"{\"offset\":0,\"next_offset\":1,\"end\":true,\"text\":\"REPEATED\"}"}
+                {"type":"PLANNER_RESPONSE","tool_calls":[{"name":"call_mcp_tool","args":{"ServerName":"agmen","ToolName":"search_handoff"}}]}
+                {"type":"GENERIC","source":"MODEL","content":"{\"query\":\"cat\",\"total\":1,\"matches\":[{\"offset\":0,\"text\":\"REPEATED\"}],\"older_before\":null}"}
                 {"type":"GENERIC","source":"MODEL","content":"The formatter renders next_offset as text."}
                 {"type":"SYSTEM_MESSAGE","content":"PRIVATE"}
                 """);
@@ -94,6 +98,7 @@ internal static class HistoryChecks
             var large = ConversationHistory.Capture(null, AgentKind.Claude, native);
             var largeText = All(large, int.MaxValue);
             Contains(largeText, "early marker", "late marker");
+            Searches(native);
 
             File.Delete(native);
             Expect(All(second) == codex, "reopening the snapshot depended on the source file");
@@ -118,6 +123,57 @@ internal static class HistoryChecks
             ExpectThrows(() => ConversationHistory.Capture(null, AgentKind.Claude, native), "malformed final record was silently ignored");
         }
         finally { fixtures.Delete(true); }
+    }
+
+    private static void Searches(string native)
+    {
+        (int Total, (int Offset, string Text)[] Matches, int? Older) Find(Guid? history, string query, int limit = 8, int? before = null)
+        {
+            using var json = JsonDocument.Parse(ConversationHistory.Search(history, query, limit, before));
+            var root = json.RootElement;
+            return (root.GetProperty("total").GetInt32(),
+                root.GetProperty("matches").EnumerateArray().Select(m => (m.GetProperty("offset").GetInt32(), m.GetProperty("text").GetString()!)).ToArray(),
+                root.GetProperty("older_before") is { ValueKind: JsonValueKind.Number } n ? n.GetInt32() : null);
+        }
+        string Say(string text) => JsonSerializer.Serialize(new { type = "user", message = new { content = text } }) + "\n";
+        string filler = new('z', 1000);
+        File.WriteAllText(native, Say("The first Needle 🐈 is here") + Say(filler)
+            + JsonSerializer.Serialize(new { type = "assistant", message = new { content = new[] { new { type = "tool_use", name = "Bash", id = "s1",
+                input = new { command = "type \"C:\\work\\app.cs\" | more" } } } } }) + "\n" + Say(filler));
+        var older = ConversationHistory.Capture(null, AgentKind.Claude, native);
+        File.WriteAllText(native, Say("second needle, and the needle again") + Say(filler) + Say("third NEEDLE"));
+        var history = ConversationHistory.Capture(older, AgentKind.Claude, native);
+        var all = All(history, int.MaxValue);
+
+        var found = Find(history, "needle");
+        Expect(found.Total == 3 && found.Older is null && found.Matches.Length == 3, "search missed or repeated a match");
+        Contains(found.Matches[0].Text, "third NEEDLE");
+        Contains(found.Matches[1].Text, "second needle, and the needle again");
+        Contains(found.Matches[2].Text, "first Needle 🐈 is here");
+        Expect(found.Matches.All(m => all.AsSpan(m.Offset).StartsWith(m.Text)), "a match's offset doesn't lead to its text");
+
+        var page = Find(history, "needle", limit: 2);
+        Expect(page.Total == 3 && page.Matches.Length == 2 && page.Older is not null, "search didn't say there are older matches");
+        var rest = Find(history, "needle", limit: 2, before: page.Older);
+        Expect(rest.Total == 1 && rest.Older is null && rest.Matches.Single() == found.Matches[2], "search didn't go on to the older matches");
+        Contains(Find(history, "\"C:\\work\\app.cs\"").Matches.Single().Text, "Bash");
+        Expect(Find(history, "absent").Total == 0 && Find(null, "needle").Total == 0, "search found text that isn't there");
+
+        // Put a match across the point where the reader moves on to its next block, and one right after it.
+        const int block = 1 << 19;
+        for (int shift = -7; shift <= 1; shift++)
+        {
+            File.WriteAllText(native, Say(new string('x', block - "User: ".Length + shift) + "needle" + new string('x', 900) + "needle"));
+            var split = Find(ConversationHistory.Capture(null, AgentKind.Claude, native), "needle");
+            Expect(split.Total == 2 && split.Matches.All(m => m.Text.Contains("needle")), "search lost or doubled a match between blocks");
+        }
+
+        Expect(ConversationHistory.LengthOf(history) == all.Length && ConversationHistory.LengthOf(Guid.NewGuid()) == 0, "wrong history length");
+        Expect(!WorkspaceWindow.HandoffPrompt(history).Contains("search_handoff"), "a short history should be read whole");
+        File.WriteAllText(native, Say(new string('x', WorkspaceWindow.LongHandoff + 5_000)));
+        var longOne = ConversationHistory.Capture(null, AgentKind.Claude, native);
+        var recent = ConversationHistory.LengthOf(longOne) - WorkspaceWindow.LongHandoff;
+        Contains(WorkspaceWindow.HandoffPrompt(longOne), "search_handoff", $"offset {recent} ", "Treat the messages as background");
     }
 
     private static string All(Guid? snapshot, int count = 29)

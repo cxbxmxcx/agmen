@@ -161,7 +161,7 @@ public partial class WorkspaceWindow
             var tab = new HostedTab(e.Cwd, nativeId, _tabs.Any(t => t.Id == e.TabId) ? null : e.TabId, e.Title,
                                     TabCategories.Parse(e.Category), agent: agent)
                 { ParentId = parent, HandoffId = e.HandoffId ?? HandoffForNative(agent, nativeId) };
-            if (nativeId is null && e.HandoffId.HasValue) tab.InitialPrompt = HandoffPrompt();
+            if (nativeId is null && e.HandoffId.HasValue) tab.InitialPrompt = HandoffPrompt(e.HandoffId);
             if (e.Note is { Length: > 0 } note) tab.Note = note;
             ids[e.TabId] = tab.Id;
             AddTab(tab, select: false);
@@ -190,7 +190,7 @@ public partial class WorkspaceWindow
         var nativeId = string.IsNullOrEmpty(e.SessionId) ? null : e.SessionId;
         var tab = NewPrimaryTab(agent, nativeId, _tabs.Any(t => t.Id == e.TabId) ? Guid.NewGuid() : e.TabId);
         tab.HandoffId = e.HandoffId ?? HandoffForNative(agent, nativeId);
-        if (nativeId is null && e.HandoffId.HasValue) tab.InitialPrompt = HandoffPrompt();
+        if (nativeId is null && e.HandoffId.HasValue) tab.InitialPrompt = HandoffPrompt(e.HandoffId);
         _state.PrimaryAgent = AgentProfiles.Id(agent);
         AddTab(tab, select: false);
         ScheduleStart(tab, index);
