@@ -130,7 +130,7 @@ Agmen 0.2.2 was last run with Claude Code 2.1.331 as the primary, and Codex 0.17
 
 ### Continue or fork a conversation
 
-Right-click a tab's card and choose **Continue with another agent**. Pick the agent and confirm. The new CLI starts a fresh native session in the same folder and keeps the tab's place in the tree, including its children. Finish any active turn, answer pending prompts and send or clear any draft first.
+Switch a session to another agent the way you would switch a model: pick one from the agent button in the header, or right-click the card and choose **Continue with another agent**. The new CLI starts a fresh native session in the same folder and keeps the tab's place in the tree, including its children. It inherits the whole conversation in that tab, so after Claude Code and then Codex have worked there, the next agent gets what both of them did. The session you switched from goes to **History**, unless it was the primary. Finish any active turn, answer pending prompts and send or clear any draft first.
 
 Choose **Fork as child with context** on the card to keep working in the source tab and give a new child the conversation so far. The child can use the same agent or another one. Later turns stay in their respective sessions. **New child session** and ordinary `spawn_child` start fresh by default.
 

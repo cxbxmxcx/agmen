@@ -824,7 +824,7 @@ public partial class WorkspaceWindow : Window
             HeaderTitle.Foreground = TabCategories.DefaultText;
             HeaderCategory.Visibility = Visibility.Collapsed;
             SetHeaderDetail(ActivePlugin is { } p ? $"{p.Label} workflow   ·   Esc goes back" : "", null);
-            RestartButton.Visibility = CloseTabButton.Visibility = Visibility.Collapsed;
+            AgentButton.Visibility = RestartButton.Visibility = CloseTabButton.Visibility = Visibility.Collapsed;
             UpdateStatusBar(null);
             return;
         }
@@ -834,12 +834,14 @@ public partial class WorkspaceWindow : Window
             HeaderTitle.Foreground = TabCategories.DefaultText;
             HeaderCategory.Visibility = Visibility.Collapsed;
             SetHeaderDetail("Reopen a session to continue its conversation   ·   Esc or Ctrl+Shift+H goes back", null);
-            RestartButton.Visibility = CloseTabButton.Visibility = Visibility.Collapsed;
+            AgentButton.Visibility = RestartButton.Visibility = CloseTabButton.Visibility = Visibility.Collapsed;
             UpdateStatusBar(null);
             return;
         }
         CloseTabButton.Visibility = Visibility.Visible;
         CloseTabButton.IsEnabled = tab is not null;
+        AgentButton.Visibility = tab is null ? Visibility.Collapsed : Visibility.Visible;
+        if (tab is not null) AgentButton.Content = $"{AgentProfiles.DisplayName(tab.Agent)}  ▾";
         // One button: Resume for a session that has ended, Restart for one that is running.
         RestartButton.Visibility = tab is { IsEnded: true } or { State: TabState.Running or TabState.Starting }
             ? Visibility.Visible : Visibility.Collapsed;

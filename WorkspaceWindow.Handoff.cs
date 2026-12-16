@@ -249,7 +249,42 @@ public partial class WorkspaceWindow
         }
     }
 
-    private async Task ContinueFromMenuAsync(HostedTab source, AgentKind agent)
+    private void OnAgentClick(object sender, RoutedEventArgs e)
+    {
+        if (SelectedTab is not { } tab) return;
+        var menu = AgentMenu(tab);
+        menu.PlacementTarget = AgentButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>The header's agent picker: the session's own agent ticked, and the others to switch to.</summary>
+    internal ContextMenu AgentMenu(HostedTab tab)
+    {
+        var menu = new ContextMenu();
+        var blocked = tab.SwapBlockReason();
+        menu.Items.Add(new MenuItem { Header = blocked is null ? "Continue this conversation with" : $"Can't switch now. {blocked}", IsEnabled = false });
+        foreach (var agent in AgentProfiles.All)
+        {
+            bool current = agent == tab.Agent, installed = AgentProfiles.IsInstalled(agent);
+            var item = new MenuItem
+            {
+                Header = AgentProfiles.DisplayName(agent) + (installed ? "" : " (not installed)"),
+                IsChecked = current,
+                IsEnabled = current || installed && blocked is null,
+            };
+            if (!current) item.Click += async (_, _) => await ContinueWithAsync(tab, agent);
+            menu.Items.Add(item);
+        }
+        return menu;
+    }
+
+    /// <summary>
+    /// Switch a tab to another agent. The new agent starts a session of its own that inherits
+    /// everything said in the tab so far, whichever agents said it. The old agent's session
+    /// closes only once the new one runs, and its conversation is kept, so there is nothing to confirm.
+    /// </summary>
+    internal async Task ContinueWithAsync(HostedTab source, AgentKind agent)
     {
         try
         {
@@ -258,9 +293,7 @@ public partial class WorkspaceWindow
             ConnectHandoffTarget(agent);
             RequireHandoffTarget(agent, source.Cwd);
             var target = AgentProfiles.DisplayName(agent);
-            if (!Confirm($"Continue '{source.Title}' with {target}?\n\nAgmen saves the recorded conversation for {target} "
-                + $"and closes the {AgentProfiles.DisplayName(source.Agent)} session in this tab. "
-                + "Its place in the tree and its children stay with the tab.", "Continue with another agent")) return;
+            Notice($"Switching '{source.Title}' to {target}…");
 
             Task<bool> stopping = Task.FromResult(true);
             var next = await StartWithHandoffAsync(source, switching: true,
@@ -348,7 +381,7 @@ public partial class WorkspaceWindow
                 if (agent != source.Agent)
                 {
                     var item = new MenuItem { Header = header, IsEnabled = installed };
-                    item.Click += async (_, _) => await ContinueFromMenuAsync(source, agent);
+                    item.Click += async (_, _) => await ContinueWithAsync(source, agent);
                     change.Items.Add(item);
                 }
                 var child = new MenuItem { Header = header, IsEnabled = installed };

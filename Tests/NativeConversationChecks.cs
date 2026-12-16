@@ -148,7 +148,7 @@ internal static class NativeConversationChecks
         File.WriteAllText(Path.Combine(bin, "codex.cmd"), "@exit /b 1");
         File.WriteAllText(script, "if (!process.argv.includes('--help')) setTimeout(() => {}, 60000);");
         AgentProfiles.CodexStandIn = Path.Combine(bin, "codex.cmd");
-        HostedTab? fork = null;
+        HostedTab? fork = null, switchedTab = null;
         try
         {
             var forking = ws.ForkWithContextAsync(source, AgentKind.Codex, source.Cwd, "codex-fork", null, select: true, under: primary);
@@ -170,11 +170,27 @@ internal static class NativeConversationChecks
             }
             catch (InvalidOperationException) { }
             Check(ws.Tabs.All(t => t.Title != "codex-orphan"), "A refused fork left its tab behind.");
+
+            // Switch the source itself with the header's picker: same tab, new agent, all of its history.
+            var items = ws.AgentMenu(source).Items.OfType<System.Windows.Controls.MenuItem>().Skip(1).ToList();
+            Check(source.SwapBlockReason() is null && items.Count == AgentProfiles.All.Count()
+                && items.Single(i => i.IsChecked).Header as string == AgentProfiles.DisplayName(source.Agent), "The agent picker is wrong.");
+            var before = await read(source);
+            var place = (source.Id, source.ParentId, source.Title, ws.Tabs.ToList().IndexOf(source));
+            await ws.ContinueWithAsync(source, AgentKind.Codex);
+            var now = ws.Tabs.Single(t => t.Id == source.Id);
+            switchedTab = now;
+            Check(now != source && now.Agent == AgentKind.Codex && now.IsRunning
+                && (now.Id, now.ParentId, now.Title, ws.Tabs.ToList().IndexOf(now)) == place,
+                "Switching agents did not replace the session in its own tab.");
+            Check(now.SessionId is null && await read(now) == before && before.Contains("original decision") && before.Contains("private design"),
+                "The new agent did not inherit what every earlier agent in the tab did.");
         }
         finally
         {
             AgentProfiles.CodexStandIn = null;
             fork?.Stop();
+            switchedTab?.Stop();
         }
     }
 

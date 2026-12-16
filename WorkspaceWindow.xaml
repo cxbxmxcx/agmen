@@ -331,6 +331,9 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="FilesButton" Style="{StaticResource ToolButton}"
                                 Margin="8,0,0,0" Visibility="Collapsed" Click="OnFilesClick"/>
+                        <Button x:Name="AgentButton" Style="{StaticResource ToolButton}"
+                                Margin="8,0,0,0" Visibility="Collapsed" Click="OnAgentClick"
+                                ToolTip="Switch this session to another agent. It carries on from the whole conversation so far."/>
                         <Button x:Name="RestartButton" Content="&#x21BB;  Restart" Style="{StaticResource ToolButton}"
                                 Margin="8,0,0,0" Visibility="Collapsed" Click="OnRestartClick"/>
                         <Button x:Name="CloseTabButton" Content="Close tab" Style="{StaticResource ToolButton}"

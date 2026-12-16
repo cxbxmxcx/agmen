@@ -52,7 +52,7 @@ public partial class WorkspaceWindow
         if (Primary is { } existing)
         {
             if (asAgent is { } other && other != existing.Agent)
-                _ = ContinueFromMenuAsync(existing, other);
+                _ = ContinueWithAsync(existing, other);
             else
             {
                 if (existing.IsEnded) ResumeTab(existing);
