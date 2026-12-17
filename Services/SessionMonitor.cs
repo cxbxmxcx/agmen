@@ -217,6 +217,11 @@ public sealed class SessionMonitor
         public long Offset;
         public long OutputTokens;
         public long ContextTokens;
+        /// <summary>New input over the whole session, and input read again from the cache.</summary>
+        public long InputTokens, CachedTokens;
+        /// <summary>The reply counted last. Claude Code writes one line for each block of a reply, each with the usage so far.</summary>
+        public string? MessageId;
+        public (long Input, long Cached, long Output) Message;
         public string? Model;
         public string? Slug;
         public DateTimeOffset? LastActivity;
@@ -246,6 +251,8 @@ public sealed class SessionMonitor
 
         info.OutputTokens = state.OutputTokens;
         info.ContextTokens = state.ContextTokens;
+        info.InputTokens = state.InputTokens;
+        info.CachedTokens = state.CachedTokens;
         info.Model = state.Model;
         info.Slug = state.Slug;
         info.LastActivity = state.LastActivity;
@@ -348,7 +355,13 @@ public sealed class SessionMonitor
         long cacheRead = GetLong(usage, "cache_read_input_tokens");
         long output = GetLong(usage, "output_tokens");
 
-        state.OutputTokens += output;
+        var id = msg.TryGetProperty("id", out var mid) && mid.ValueKind == JsonValueKind.String ? mid.GetString() : null;
+        var before = id is not null && id == state.MessageId ? state.Message : default;
+        state.MessageId = id;
+        state.Message = (input + cacheCreate, cacheRead, output);
+        state.InputTokens += input + cacheCreate - before.Input;
+        state.CachedTokens += cacheRead - before.Cached;
+        state.OutputTokens += output - before.Output;
         // The most recent request's total input approximates current context size.
         state.ContextTokens = input + cacheCreate + cacheRead;
 

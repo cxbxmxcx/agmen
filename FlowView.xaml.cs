@@ -38,6 +38,7 @@ namespace Agmen;
 /// </summary>
 public partial class FlowView : UserControl
 {
+    // The gadgets are in FlowView.Gadgets.cs.
     private const double CardWidth = 220, CardHeight = 102;
 
     private static readonly Brush CardFill = Frozen(0xFF1E1E29), CardLine = Frozen(0xFF3A3A4C), Chosen = Frozen(0xFFB18CFF);
@@ -46,7 +47,7 @@ public partial class FlowView : UserControl
 
     private WorkspaceWindow _ws = null!;
     private HostedTab? _host;
-    private string? _node, _link;
+    private string? _node, _link, _gadget;
     private string _drawn = "", _liveDrawn = "", _needsDrawn = "", _edited = "";
     private Guid? _taskOfRun;
     private bool _filling;
@@ -83,20 +84,20 @@ public partial class FlowView : UserControl
         _host = host;
         if (other)
         {
-            _node = _link = null;
+            _node = _link = _gadget = null;
             _taskOfRun = null;
             _comments.Clear();
             TaskBox.Text = "";
             Scroller.ScrollToHome();
         }
-        _drawn = _liveDrawn = _needsDrawn = "";
+        _drawn = _liveDrawn = _needsDrawn = _gadgetsDrawn = "";
         Inspect();
         Refresh();
     }
 
     internal void SelectNode(string? id)
     {
-        (_node, _link) = (id, null);
+        (_node, _link, _gadget) = (id, null, null);
         InspectorScroll.ScrollToTop();
         Inspect();
         Refresh();
@@ -104,7 +105,7 @@ public partial class FlowView : UserControl
 
     private void SelectLink(string id)
     {
-        (_node, _link) = (null, id);
+        (_node, _link, _gadget) = (null, id, null);
         InspectorScroll.ScrollToTop();
         Inspect();
         Refresh();
@@ -124,9 +125,10 @@ public partial class FlowView : UserControl
             _drawn = "welcome";
             return;
         }
-        if (_node is not null && Def.Node(_node) is null || _link is not null && Def.Links.All(l => l.Id != _link))
+        if (_node is not null && Def.Node(_node) is null || _link is not null && Def.Links.All(l => l.Id != _link)
+            || _gadget is not null && Def.Gadget(_gadget) is null)
         {
-            _node = _link = null;
+            _node = _link = _gadget = null;
             Inspect();
         }
         // Someone else changed the selected step, such as the session itself with set_workflow.
@@ -144,6 +146,7 @@ public partial class FlowView : UserControl
             _drawn = board;
             Draw();
         }
+        FillGadgets();
         FillRun();
         FillNeeds();
         FillLive();
@@ -152,7 +155,8 @@ public partial class FlowView : UserControl
     /// <summary>The selected step or link as text, to tell whether it changed outside the inspector.</summary>
     private string Selected() => Flow is null ? ""
         : _node is not null && Def.Node(_node) is { } n ? Words(n)
-        : _link is not null && Def.Links.FirstOrDefault(l => l.Id == _link) is { } k ? JsonSerializer.Serialize(k) : "";
+        : _link is not null && Def.Links.FirstOrDefault(l => l.Id == _link) is { } k ? JsonSerializer.Serialize(k)
+        : Def.Gadget(_gadget) is { } g ? JsonSerializer.Serialize(g) : "";
 
     /// <summary>A step without its place, which moves with the card and isn't in the inspector.</summary>
     private static string Words(FlowNode n)
@@ -457,6 +461,7 @@ public partial class FlowView : UserControl
         if (e.OriginalSource is TextBox || Flow is null) return;
         if (e.Key == Key.Delete && _node is not null) DeleteNode(_node);
         else if (e.Key == Key.Delete && _link is not null) DeleteLink(_link);
+        else if (e.Key == Key.Delete && _gadget is not null) DeleteGadget(_gadget);
         else return;
         e.Handled = true;
     }
@@ -526,6 +531,9 @@ public partial class FlowView : UserControl
         Def.Nodes.Remove(node);
         Def.Links.RemoveAll(l => l.From == id || l.To == id);
         foreach (var n in Def.Nodes) n.Helpers.Remove(id);
+        // A gadget tied to this step alone has nothing left to count; none tied would mean every step.
+        Def.Gadgets.RemoveAll(g => g.Steps.Count == 1 && g.Steps[0] == id);
+        foreach (var g in Def.Gadgets) g.Steps.Remove(id);
         _node = null;
         Edited();
         Inspect();
@@ -614,7 +622,7 @@ public partial class FlowView : UserControl
     {
         var definition = FlowTemplates.Use(template, a => WorkspaceWindow.CannotRun(a) is null,
             WorkspaceWindow.CannotRun(_host!.Agent) is null ? _host.Agent : AgentKind.Claude);
-        _node = _link = null;
+        _node = _link = _gadget = null;
         _ws.SetFlow(_host, definition);
         Inspect();
         var changed = template.Definition.Nodes.Where(n => n.IsSession && definition.Node(n.Id)!.Agent != n.Agent).Select(n => n.Name).ToList();
@@ -703,11 +711,14 @@ public partial class FlowView : UserControl
         var run = Flow!.Run;
         var asking = run is { Open: true } ? Def.Nodes.Where(n => run.Nodes.GetValueOrDefault(n.Id)?.State is FlowNodeRun.Asking or FlowNodeRun.Attention).ToList() : [];
         var limits = run is { Open: true } ? Def.Links.Where(l => run.AtLimit.Contains(l.Id)).ToList() : [];
-        var want = string.Join("|", asking.Select(n => $"{n.Id}{n.Kind}{run!.Node(n.Id).State}{run.Node(n.Id).Passes}{run.Node(n.Id).Note}").Concat(limits.Select(l => l.Id + run!.Taken.GetValueOrDefault(l.Id))));
+        var full = run is { Open: true } ? Def.Gadgets.Where(g => run.Gadgets.GetValueOrDefault(g.Id)?.Holds == true).ToList() : [];
+        var want = string.Join("|", asking.Select(n => $"{n.Id}{n.Kind}{run!.Node(n.Id).State}{run.Node(n.Id).Passes}{run.Node(n.Id).Note}").Concat(limits.Select(l => l.Id + run!.Taken.GetValueOrDefault(l.Id)))
+            .Concat(full.Select(g => $"{g.Id}{g.Name}{g.Limit}{g.Value(Def, run) >= g.Limit}")));
         if (want == _needsDrawn) return;
         _needsDrawn = want;
         NeedsList.Children.Clear();
         NeedsPanel.Visibility = want.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var gadget in full) NeedsAtLimit(gadget, run!);
         foreach (var node in asking)
         {
             var n = run!.Node(node.Id);
@@ -772,6 +783,11 @@ public partial class FlowView : UserControl
     private void FillLive()
     {
         var run = Flow!.Run;
+        if (Def.Gadget(_gadget) is { } gadget)
+        {
+            LiveGadget(gadget, run);
+            return;
+        }
         if (Def.Node(_node) is not { } node)
         {
             var overall = _link is not null ? "link" : $"run{run?.Id}{run?.State}{run?.Log.Count}{string.Join('|', Def.Warnings())}";
@@ -844,6 +860,7 @@ public partial class FlowView : UserControl
         _edited = Selected();
         if (Def.Node(_node) is { } node) InspectNode(node);
         else if (Def.Links.FirstOrDefault(l => l.Id == _link) is { } link) InspectLink(link);
+        else if (Def.Gadget(_gadget) is { } gadget) InspectGadget(gadget);
         else
         {
             Box(Inspector, "What this workflow is for", Def.Description, v => Def.Description = v, lines: 2);
@@ -858,6 +875,12 @@ public partial class FlowView : UserControl
             {
                 if (node.Kind == kind) return;
                 node.Kind = kind;
+                // Only a session can feed a gadget.
+                if (!node.IsSession)
+                {
+                    Def.Gadgets.RemoveAll(g => g.Steps.Count == 1 && g.Steps[0] == node.Id);
+                    foreach (var g in Def.Gadgets) g.Steps.Remove(node.Id);
+                }
                 // A link from a work step can't ask for pass or fail, and one from a gate usually should.
                 foreach (var l in Def.Links.Where(l => l.From == node.Id).ToList())
                     if (!node.Judges) l.When = FlowLink.Always;
@@ -947,6 +970,8 @@ public partial class FlowView : UserControl
             }
             Inspector.Children.Add(list);
         }
+
+        TiedGadgets(node);
 
         // ---- passes
         Inspector.Children.Add(Heading("When it runs"));

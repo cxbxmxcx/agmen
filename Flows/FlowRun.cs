@@ -70,10 +70,21 @@ public sealed class FlowRun
     /// <summary>Loops at their limit that wait for the user, by link id.</summary>
     public List<string> AtLimit { get; set; } = [];
     public List<FlowEvent> Log { get; set; } = [];
+    /// <summary>What the gadgets stand at, by gadget id.</summary>
+    public Dictionary<string, FlowReading> Gadgets { get; set; } = new();
+    /// <summary>The tokens each step used in this run, by step id.</summary>
+    public Dictionary<string, FlowUsage> Usage { get; set; } = new();
+    /// <summary>
+    /// Each session's own count when it was last looked at, by session id. None marks a session
+    /// from before this run whose count wasn't known yet: its first count is where it starts.
+    /// </summary>
+    public Dictionary<string, FlowUsage?> Meters { get; set; } = new();
 
     [JsonIgnore] public bool Open => State is Running or Paused;
 
     public FlowNodeRun Node(string id) => Nodes.TryGetValue(id, out var n) ? n : Nodes[id] = new();
+
+    public FlowReading Gadget(string id) => Gadgets.TryGetValue(id, out var r) ? r : Gadgets[id] = new();
 
     /// <summary>It has work under way or a question for the user.</summary>
     internal bool Busy => Nodes.Values.Any(n => n.Active) || AtLimit.Count > 0;

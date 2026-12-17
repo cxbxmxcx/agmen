@@ -48,6 +48,9 @@ public sealed class WorkspaceState
     public Agmen.Plugins.WorkflowRun? Workflow { get; set; }
     /// <summary>The workflows sessions hold, by the tab's id.</summary>
     public Dictionary<Guid, Agmen.Flows.FlowState>? Flows { get; set; }
+    /// <summary>With a session and its workflow both shown: side by side rather than one above the other, and the workflow's share.</summary>
+    public bool? FlowBeside { get; set; }
+    public double? FlowShare { get; set; }
 
     internal void RememberNativeHandoff(HostedTab tab)
     {

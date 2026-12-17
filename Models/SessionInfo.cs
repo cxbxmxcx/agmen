@@ -25,6 +25,9 @@ public sealed class SessionInfo
     /// <summary>The model's context window when the agent reports it (Codex does); 0 when unknown.</summary>
     public long ContextWindow { get; set; }
     public long OutputTokens { get; set; }
+    /// <summary>New input over the whole session, and input it read again from the cache. 0 when the agent doesn't record it.</summary>
+    public long InputTokens { get; set; }
+    public long CachedTokens { get; set; }
     public string? Model { get; set; }
     public string? Slug { get; set; }
     public DateTimeOffset? LastActivity { get; set; }

@@ -48,6 +48,24 @@ public sealed partial class Orchestrator
         return _ws.FlowDo(host.Id, e => e.Ask(node.Id, Str(args, "node"), Str(args, "request")));
     }
 
+    private string UpdateGadget(HostedTab from, JsonObject args)
+    {
+        var (host, step) = _ws.NodeOf(from) is { } part ? (part.Host, part.Node.Id)
+            : _ws.FlowOf(from.Id) is not null ? (from, FlowGadget.Session)
+            : throw new ToolError("This session has no workflow, and isn't a step of one.");
+        return _ws.FlowDo(host.Id, e => e.Report(step, Str(args, "gadget"), Number("add"), Number("value"), Number("goal"), Str(args, "note")));
+
+        // Some models pass a number as text.
+        double? Number(string name) => args[name] switch
+        {
+            null => null,
+            JsonValue v when v.TryGetValue<double>(out var d) => d,
+            JsonValue v when v.TryGetValue<string>(out var s)
+                && double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) => d,
+            _ => throw new ToolError($"{name} must be a number."),
+        };
+    }
+
     private string GetWorkflow(HostedTab from)
     {
         var flow = _ws.NodeOf(from)?.Flow ?? _ws.FlowOf(from.Id)
@@ -60,10 +78,20 @@ public sealed partial class Orchestrator
             {
                 ["state"] = run.State, ["task"] = run.Task,
                 ["steps"] = new JsonArray(flow.Definition.Nodes.Select(n => (JsonNode?)StepState(run, n)).ToArray()),
+                ["gadgets"] = new JsonArray(flow.Definition.Gadgets.Select(g => (JsonNode?)GadgetState(flow, g)).ToArray()),
                 ["log"] = new JsonArray(run.Log.TakeLast(12).Select(l => (JsonNode?)$"{l.At.LocalDateTime:HH:mm} {l.Text}").ToArray()),
             };
         else answer["run"] = "not run yet";
         return answer.ToJsonString(FlowDefinition.Json);
+
+        static JsonObject GadgetState(FlowState flow, FlowGadget g)
+        {
+            var steps = new JsonObject();
+            foreach (var (step, value) in g.ByStep(flow.Definition, flow.Run)) steps[step] = value;
+            var state = new JsonObject { ["id"] = g.Id, ["value"] = g.Value(flow.Definition, flow.Run), ["bySteps"] = steps };
+            if (g.Most(flow.Run) is { } most) state[g.IsGoal ? "goal" : "limit"] = most;
+            return state;
+        }
 
         static JsonObject StepState(FlowRun run, FlowNode node)
         {
@@ -85,6 +113,20 @@ public sealed partial class Orchestrator
             _ => throw new ToolError("Pass the workflow: an object with its name, nodes and links."),
         };
         var definition = FlowDefinition.Parse(given);
+        // A definition that doesn't mention gadgets keeps them, without the steps that are gone.
+        bool kept = false;
+        if (_ws.FlowOf(from.Id)?.Definition.Gadgets is { Count: > 0 } gadgets
+            && (JsonNode.Parse(given) as JsonObject)?.Any(p => p.Key.Equals("gadgets", StringComparison.OrdinalIgnoreCase)) == false)
+        {
+            foreach (var g in gadgets)
+            {
+                var steps = g.Steps.Where(s => s == FlowGadget.Session || definition.Node(s) is { IsSession: true }).ToList();
+                if (g.Steps.Count > 0 && steps.Count == 0) continue;
+                g.Steps = steps;
+                definition.Gadgets.Add(g);
+                kept = true;
+            }
+        }
         if (_ws.FlowOf(from.Id) is { Run: { Open: true } run } old)
         {
             var gone = old.Definition.Nodes.Where(n => definition.Node(n.Id) is null && run.Nodes.GetValueOrDefault(n.Id) is { Active: true }).Select(n => n.Name).ToList();
@@ -93,6 +135,7 @@ public sealed partial class Orchestrator
         _ws.SetFlow(from, definition);
         var notes = definition.Warnings().ToList();
         return $"'{definition.Name}' has {definition.Nodes.Count} steps and {definition.Links.Count} links, and shows in this session's Workflow tab."
+               + (kept ? $" It keeps its gadgets: {string.Join(", ", definition.Gadgets.Select(g => g.Name))}." : "")
                + (notes.Count == 0 ? "" : " Worth a look: " + string.Join(" ", notes))
                + " Tell the user what you made. Start it with run_workflow when they ask.";
     }

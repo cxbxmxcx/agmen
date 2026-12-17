@@ -141,7 +141,14 @@ public partial class WorkspaceWindow
         int others = ChildrenOf(host).Count(t => !t.IsEnded && t.FlowHost != host.Id), steps = def.Nodes.Count(n => n.IsSession);
         if (others + steps > MaxChildren)
             throw new FlowError($"The workflow needs {steps} sessions, and a session may have {MaxChildren} children. {host.Title} has {others} others open.");
-        FlowDo(host.Id, e => e.Start(task));
+        FlowDo(host.Id, e =>
+        {
+            e.Start(task);
+            // Sessions that were there before: the run counts only the tokens they use from here on.
+            foreach (var (_, tab) in MeteredTabs(host.Id))
+                if (UsageOf(tab) is { } now) e.MeterFrom(now.Session, now.Usage);
+                else if (tab.SessionId is { Length: > 0 } id) e.MeterFrom(id, null);
+        });
     }
 
     /// <summary>Stop the run, and interrupt the steps that are working.</summary>
@@ -173,6 +180,10 @@ public partial class WorkspaceWindow
                 break;
             case FlowEffectKind.AskUser when host is not null:
                 FlowAlert(host, $"{flow.Definition.Name}: {flow.Definition.Node(effect.Node)?.Name} needs you.");
+                break;
+            case FlowEffectKind.Limit when host is not null && flow.Definition.Gadget(effect.Node) is { } gadget:
+                FlowAlert(host, $"{flow.Definition.Name}: {gadget.Name} reached its limit, {gadget.InWords(flow.Definition, flow.Run)}."
+                                + (gadget.AtLimit == FlowGadget.Pause ? " The run is paused." : ""));
                 break;
             case FlowEffectKind.Ended when host is not null && flow.Run is { } run:
                 var why = run.Log.LastOrDefault()?.Text ?? "";
@@ -370,6 +381,7 @@ public partial class WorkspaceWindow
         if (_state.Flows is null) return;
         foreach (var (hostId, flow) in _state.Flows.ToList())
         {
+            MeterFlow(hostId, flow);
             if (flow.Run is not { Open: true } run || _tabs.All(t => t.Id != hostId)) continue;
             foreach (var (id, n) in run.Nodes.ToList())
             {
@@ -391,6 +403,41 @@ public partial class WorkspaceWindow
                 if (tab.TurnStartedBy == "parent") FlowDo(hostId, e => e.TurnEnded(id));
             }
         }
+    }
+
+    // ------------------------------------------------------------ tokens
+
+    /// <summary>The sessions whose tokens a run counts, each with the step it counts for: the steps' own, those under them, and the workflow's.</summary>
+    private IEnumerable<(string Step, HostedTab Tab)> MeteredTabs(Guid hostId)
+    {
+        foreach (var tab in _tabs.Where(t => t.FlowHost == hostId && t.FlowNode is not null))
+            foreach (var t in DescendantsOf(tab).Prepend(tab)) yield return (tab.FlowNode!, t);
+        if (_tabs.FirstOrDefault(t => t.Id == hostId) is { } host) yield return (FlowGadget.Session, host);
+    }
+
+    private static (string Session, FlowUsage Usage)? UsageOf(HostedTab tab) =>
+        tab.Session?.Info is { SessionId.Length: > 0 } i && i.InputTokens + i.CachedTokens + i.OutputTokens > 0
+            ? (i.SessionId, new(i.InputTokens, i.CachedTokens, i.OutputTokens)) : null;
+
+    /// <summary>Count what the run's sessions used since the last poll. A last reply may be recorded just after the run ended.</summary>
+    private void MeterFlow(Guid hostId, FlowState flow)
+    {
+        if (flow.Run is not { } run || !run.Open && DateTimeOffset.Now - run.EndedAt > TimeSpan.FromSeconds(30)) return;
+        var engine = new FlowEngine(flow);
+        bool more = false;
+        foreach (var (step, tab) in MeteredTabs(hostId).ToList())
+            if (UsageOf(tab) is { } now) more |= engine.Meter(step, now.Session, now.Usage);
+        if (!more) return;
+        engine.Metered();
+        // Each save waits for a quiet moment, which counting every few seconds must not put off.
+        if (!_saveTimer.IsEnabled) RequestSave();
+        if (engine.Effects.Count == 0) return;
+        foreach (var effect in engine.Effects)
+        {
+            Log.Write($"workflow: {run.Log.LastOrDefault()?.Text}");
+            Carry(hostId, flow, effect);
+        }
+        FlowUpdated(hostId);
     }
 
     // ------------------------------------------------------------ settings at every start
@@ -431,14 +478,15 @@ public partial class WorkspaceWindow
             return (part.Node.Kind == FlowNode.Gate ? "◇ Gate" : "○ Step") + (part.Flow.Run?.Nodes.GetValueOrDefault(part.Node.Id) is { Passes: > 1 } n ? $"  ·  pass {n.Passes}" : "");
         if (FlowOf(tab.Id) is not { } flow) return "";
         if (flow.Run is not { } run) return $"⛭ {flow.Definition.Name}";
-        bool asks = run.Open && (run.AtLimit.Count > 0 || run.Nodes.Values.Any(n => n.State is FlowNodeRun.Asking or FlowNodeRun.Attention));
+        bool asks = run.Open && (run.AtLimit.Count > 0 || run.Gadgets.Values.Any(g => g.Holds) || run.Nodes.Values.Any(n => n.State is FlowNodeRun.Asking or FlowNodeRun.Attention));
         return $"⛭ {flow.Definition.Name}  ·  {(asks ? "needs you" : run.State)}";
     }
 
     /// <summary>Show the selected session's workflow in place of its terminal, or go back.</summary>
-    internal void ShowFlow(HostedTab tab, bool show, string? node = null)
+    internal void ShowFlow(HostedTab tab, bool show, string? node = null, bool? both = null)
     {
         tab.ShowsFlow = show;
+        tab.ShowsBoth = show && (both ?? tab.ShowsBoth);
         if (SelectedTab != tab) Select(tab);
         ShowSelected();
         if (show && node is not null) FlowPage.SelectNode(node);
@@ -451,10 +499,68 @@ public partial class WorkspaceWindow
     {
         var selected = SelectedTab;
         foreach (var t in _tabs)
-            if (t.Terminal is { } ctl) ctl.Visibility = t == selected && !t.ShowsFlow ? Visibility.Visible : Visibility.Hidden;
+            if (t.Terminal is { } ctl) ctl.Visibility = t == selected && t.ShowsTerminal ? Visibility.Visible : Visibility.Hidden;
         bool flow = selected is { ShowsFlow: true } && !PageShown;
         if (flow) FlowPage.Show(selected!);
         FlowPage.Visibility = flow ? Visibility.Visible : Visibility.Collapsed;
+        PlaceBoth();
+    }
+
+    // ---- the workflow and the terminal together
+
+    private const double DividerSize = 6;
+
+    private bool FlowBeside => _state.FlowBeside ?? TerminalHost.ActualWidth >= 1700;
+
+    /// <summary>
+    /// Divide the room between the selected session's workflow and its terminal. The terminal is
+    /// moved by its own margin, so the hidden ones of other sessions keep their size.
+    /// </summary>
+    private void PlaceBoth()
+    {
+        var tab = SelectedTab;
+        bool both = tab is { ShowsFlow: true, ShowsBoth: true } && !PageShown && TerminalHost.ActualWidth > 0;
+        bool beside = FlowBeside;
+        double room = beside ? TerminalHost.ActualWidth : TerminalHost.ActualHeight;
+        double least = Math.Min(beside ? 320 : 150, room * 0.4);
+        double size = Math.Round(Math.Clamp(room * (_state.FlowShare ?? (beside ? 0.55 : 0.6)), least, Math.Max(least, room - least)));
+        BothDivider.Visibility = both ? Visibility.Visible : Visibility.Collapsed;
+        FlowPage.Margin = !both ? default : beside ? new Thickness(0, 0, room - size, 0) : new Thickness(0, 0, 0, room - size);
+        if (both)
+        {
+            BothDivider.Cursor = beside ? System.Windows.Input.Cursors.SizeWE : System.Windows.Input.Cursors.SizeNS;
+            (BothDivider.Width, BothDivider.Height) = beside ? (DividerSize, double.NaN) : (double.NaN, DividerSize);
+            BothDivider.HorizontalAlignment = beside ? System.Windows.HorizontalAlignment.Left : System.Windows.HorizontalAlignment.Stretch;
+            BothDivider.VerticalAlignment = beside ? VerticalAlignment.Stretch : VerticalAlignment.Top;
+            BothDivider.Margin = beside ? new Thickness(size, 0, 0, 0) : new Thickness(0, size, 0, 0);
+        }
+        if (tab?.Terminal is { } ctl)
+            ctl.Margin = !both ? default : beside ? new Thickness(size + DividerSize, 0, 0, 0) : new Thickness(0, size + DividerSize, 0, 0);
+    }
+
+    private void OnTerminalAreaSized(object sender, SizeChangedEventArgs e) => PlaceBoth();
+
+    private void OnBothDrag(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e)
+    {
+        double room = FlowBeside ? TerminalHost.ActualWidth : TerminalHost.ActualHeight;
+        if (room < 1) return;
+        double at = FlowBeside ? BothDivider.Margin.Left + e.HorizontalChange : BothDivider.Margin.Top + e.VerticalChange;
+        _state.FlowShare = Math.Clamp(at / room, 0.1, 0.9);
+        PlaceBoth();
+    }
+
+    private void OnBothDragged(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e) => RequestSave();
+
+    /// <summary>Show both, or with both shown already, put them side by side instead of one above the other.</summary>
+    private void OnBothViewClick(object sender, RoutedEventArgs e)
+    {
+        if (SelectedTab is not { } tab) return;
+        if (tab is { ShowsFlow: true, ShowsBoth: true })
+        {
+            (_state.FlowBeside, _state.FlowShare) = (!FlowBeside, null);
+            RequestSave();
+        }
+        ShowFlow(tab, true, both: true);
     }
 
     private void UpdateFlowButtons(HostedTab? tab)
@@ -462,9 +568,13 @@ public partial class WorkspaceWindow
         bool step = tab is not null && NodeOf(tab) is not null;
         SessionViewButton.Visibility = tab is null || step ? Visibility.Collapsed : Visibility.Visible;
         FlowViewButton.Visibility = tab is null ? Visibility.Collapsed : Visibility.Visible;
+        BothViewButton.Visibility = SessionViewButton.Visibility;
         if (tab is null) return;
         SessionViewButton.Tag = tab.ShowsFlow ? null : "selected";
-        FlowViewButton.Tag = tab.ShowsFlow ? "selected" : null;
+        FlowViewButton.Tag = tab is { ShowsFlow: true, ShowsBoth: false } ? "selected" : null;
+        BothViewButton.Tag = tab is { ShowsFlow: true, ShowsBoth: true } ? "selected" : null;
+        BothViewButton.ToolTip = !tab.ShowsBoth ? "Show the workflow and this session together, to change it by talking to the session"
+            : FlowBeside ? "Put the session below the workflow" : "Put the session beside the workflow";
         FlowViewButton.Content = step ? "◂  Workflow" : "Workflow";
         FlowViewButton.ToolTip = step ? $"Show this step in {NodeOf(tab)!.Value.Host.Title}'s workflow"
             : FlowOf(tab.Id) is { } flow ? $"Show this session's workflow, {flow.Definition.Name}" : "Turn this session into a workflow of child sessions";
@@ -479,7 +589,7 @@ public partial class WorkspaceWindow
     {
         if (SelectedTab is not { } tab) return;
         if (NodeOf(tab) is { } part) ShowFlow(part.Host, true, part.Node.Id);
-        else ShowFlow(tab, true);
+        else ShowFlow(tab, true, both: false);
     }
 
     internal void FlowNotice(string text) => Notice(text);

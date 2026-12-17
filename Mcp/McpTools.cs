@@ -168,12 +168,46 @@ public static class McpTools
                     },
                     "required": ["from", "to"]
                   }
+                },
+                "gadgets": {
+                  "type": "array", "description": "Numbers the user follows above the board while it runs, such as tokens, credits spent or shots done. Leave it out to keep the present ones.",
+                  "items": {
+                    "type": "object", "additionalProperties": false,
+                    "properties": {
+                      "id": { "type": "string" }, "name": { "type": "string" }, "unit": { "type": "string" },
+                      "source": { "type": "string", "enum": ["updates", "tokens", "output-tokens", "passes"], "description": "updates: the steps report it with update_gadget. The others Agmen counts by itself. Default: updates." },
+                      "steps": { "type": "array", "items": { "type": "string" }, "description": "Ids of the steps that feed it; none means every step. @session is the session that holds the workflow." },
+                      "instructions": { "type": "string", "description": "For updates: what to report and when. The steps see this." },
+                      "combine": { "type": "string", "enum": ["sum", "latest"], "description": "sum adds up the steps' parts; latest is the last number reported." },
+                      "required": { "type": "boolean", "description": "A step can't finish a pass before it has reported." },
+                      "limit": { "type": "number" },
+                      "atLimit": { "type": "string", "enum": ["pause", "warn", "goal"], "description": "pause stops new steps from starting until the user goes on; warn only tells the user; goal makes the limit something to reach." },
+                      "show": { "type": "string", "enum": ["number", "steps", "trend"], "description": "Only the number, or with each step's part, or with its course over time." }
+                    },
+                    "required": ["id", "name"]
+                  }
                 }
               },
               "required": ["name", "nodes"]
             }
           },
           "required": ["workflow"]
+        }
+      },
+      {
+        "name": "update_gadget",
+        "title": "Update a workflow gadget",
+        "description": "Report a number the user follows beside the workflow, such as credits spent or shots done. A step updates the gadgets get_node_task lists for it; the session that holds the workflow updates any whose source is updates. Report each change as soon as it happens, and only what really happened. The answer says where the gadget stands and whether a limit is reached.",
+        "inputSchema": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "gadget": { "type": "string", "description": "The gadget's id." },
+            "add": { "type": "number", "description": "Add this to the number; negative corrects it." },
+            "value": { "type": "number", "description": "Or set the number: for a gadget that sums, your own part of it in this run." },
+            "goal": { "type": "number", "description": "Only for a gadget that counts toward a goal: the goal of this run, such as the number of shots." },
+            "note": { "type": "string", "description": "What it was for, in a few words." }
+          },
+          "required": ["gadget"]
         }
       },
       {

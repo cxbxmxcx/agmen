@@ -57,6 +57,15 @@ internal static class FlowBrief
         if (helpers.Count > 0)
             Section("Your helpers", "Hand a piece of work, such as a review, to one with ask_node, then end your turn. The result comes back to you as a message.\n"
                 + string.Join("\n", helpers.Select(h => $"- {h.Id}: {h.Name}" + (FirstLine(h.Instructions) is { Length: > 0 } what ? $". {what}" : ""))));
+        var gadgets = def.Gadgets.Where(g => g.Reported && g.Takes(node.Id)).ToList();
+        if (gadgets.Count > 0)
+            Section("Gadgets to keep current", "The user watches these numbers while you work. Report a change with update_gadget as soon as it happens, not only at the end. Report what really happened: never a guess given as a fact.\n"
+                + string.Join("\n", gadgets.Select(g => $"- {g.Id}: {g.Name}, now {g.InWords(def, run)}."
+                    + (g.Instructions.Trim().Length > 0 ? " " + g.Instructions.Trim().ReplaceLineEndings(" ") : "")
+                    + (g.IsGoal || g.Limit is null ? "" : g.IsLifted(run) ? " The user let this run go past the limit, so it doesn't hold you back."
+                        : " Don't go over the limit; if the work can't be done within it, finish as blocked and say what it needs.")
+                    + (g.IsGoal ? " Set the goal with goal when you know it." : "")
+                    + (g.Required ? " Report it in every pass, 0 when nothing changed." : ""))));
         if (FlowLimits.InWords(node.Tools) is { Length: > 0 } limits) Section("What you may not do in this step", limits);
 
         var back = new StringBuilder();

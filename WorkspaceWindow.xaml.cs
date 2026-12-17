@@ -503,8 +503,9 @@ public partial class WorkspaceWindow : Window
     {
         var ctl = tab.Terminal!;
         // Hidden background terminals keep their real size for the pseudo-console.
-        ctl.Visibility = tab == SelectedTab && !tab.ShowsFlow ? Visibility.Visible : Visibility.Hidden;
+        ctl.Visibility = tab == SelectedTab && tab.ShowsTerminal ? Visibility.Visible : Visibility.Hidden;
         TerminalHost.Children.Add(ctl);
+        if (tab.ShowsBoth) PlaceBoth();
         if (tab == SelectedTab) FocusSelectedTerminalSoon();
     }
 
@@ -664,7 +665,7 @@ public partial class WorkspaceWindow : Window
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
             if (!IsActive || SelectedTab is not { } tab) return;
-            if (!tab.ShowsFlow) tab.Terminal?.Focus();
+            if (tab.ShowsTerminal) tab.Terminal?.Focus();
             else if (!FlowPage.IsKeyboardFocusWithin) FlowPage.Focus();
         });
 
@@ -829,7 +830,7 @@ public partial class WorkspaceWindow : Window
         UpdateFooter();
         UpdateHistoryTab();
         UpdateWorkflowTab();
-        UpdateFiles(PageShown || tab is { ShowsFlow: true } ? null : tab);
+        UpdateFiles(PageShown || tab is { ShowsTerminal: false } ? null : tab);
         UpdateFlowButtons(PageShown ? null : tab);
         if (_workflowShown)
         {

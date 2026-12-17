@@ -145,6 +145,8 @@
                                 ToolTip="A child session that judges the work before it: it passes it on or sends it back"/>
                         <Button Content="+ Your decision" Style="{StaticResource Btn}" Click="OnAddDecision"
                                 ToolTip="The run waits here until you approve or send the work back"/>
+                        <Button Content="+ Gadget  &#x25BE;" Style="{StaticResource Btn}" Click="OnAddGadget"
+                                ToolTip="A number to follow while it runs, such as tokens or credits"/>
                         <Button Content="Templates  &#x25BE;" Style="{StaticResource Btn}" Click="OnTemplates"
                                 ToolTip="Start from another workflow, or save this one to use again"/>
                         <Button Content="Tidy" Style="{StaticResource Quiet}" Click="OnTidy" Margin="0"
@@ -154,6 +156,13 @@
                              BorderThickness="0" Padding="2" TextWrapping="NoWrap" MaxLength="80" HorizontalAlignment="Left" MinWidth="200"
                              TextChanged="OnNameChanged" ToolTip="The workflow's name"/>
                 </DockPanel>
+            </Border>
+
+            <!-- The gadgets: numbers to follow while it runs -->
+            <Border x:Name="GadgetBar" DockPanel.Dock="Top" Background="#FF121219" BorderBrush="#FF2A2A36" BorderThickness="0,0,0,1" Visibility="Collapsed">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="230" Focusable="False">
+                    <WrapPanel x:Name="Gadgets" Margin="14,10,6,2"/>
+                </ScrollViewer>
             </Border>
 
             <!-- The run: its task, and what it is doing -->

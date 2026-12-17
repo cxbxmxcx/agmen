@@ -160,6 +160,9 @@ public sealed class HostedTab : INotifyPropertyChanged
     internal string TurnStartedBy => _turnStartedBy;
     /// <summary>The user looks at this session's workflow rather than its terminal.</summary>
     internal bool ShowsFlow { get; set; }
+    /// <summary>With the workflow, the terminal shows too, beside or below it.</summary>
+    internal bool ShowsBoth { get; set; }
+    internal bool ShowsTerminal => !ShowsFlow || ShowsBoth;
 
     /// <summary>How the agent starts: the user's settings for it, with this session's own model and effort.</summary>
     private AgentLaunch Launch

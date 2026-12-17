@@ -98,12 +98,14 @@ public sealed class FlowLink
 /// </summary>
 public sealed class FlowDefinition
 {
-    public const int MaxNodes = 24, DefaultPasses = 3, MostPasses = 20;
+    public const int MaxNodes = 24, MaxGadgets = 12, DefaultPasses = 3, MostPasses = 20;
 
     public string Name { get; set; } = "Workflow";
     public string Description { get; set; } = "";
     public List<FlowNode> Nodes { get; set; } = [];
     public List<FlowLink> Links { get; set; } = [];
+    /// <summary>The numbers it keeps track of while it runs.</summary>
+    public List<FlowGadget> Gadgets { get; set; } = [];
 
     internal static readonly JsonSerializerOptions Json = new()
     {
@@ -113,6 +115,8 @@ public sealed class FlowDefinition
     };
 
     public FlowNode? Node(string? id) => Nodes.FirstOrDefault(n => n.Id == id);
+
+    public FlowGadget? Gadget(string? id) => Gadgets.FirstOrDefault(g => g.Id == id);
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
@@ -124,10 +128,31 @@ public sealed class FlowDefinition
         var strict = new JsonSerializerOptions(Json) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
         FlowDefinition definition;
         try { definition = JsonSerializer.Deserialize<FlowDefinition>(json, strict) ?? throw new FlowError("The workflow is empty."); }
-        catch (JsonException e) { throw new FlowError($"The workflow can't be read: {e.Message}"); }
+        catch (JsonException e) { throw new FlowError(Unreadable(e)); }
         definition.Tidy();
         definition.Check();
         return definition;
+    }
+
+    /// <summary>What can't be read and where, with what belongs there: a model may have only an older description of the form.</summary>
+    private static string Unreadable(JsonException e)
+    {
+        var path = e.Path ?? "$";
+        var message = Regex.Replace(Regex.Replace(e.Message, @"\s*Path: .*$", "", RegexOptions.Singleline), "The JSON property '([^']+)' could not be mapped.*", "'$1' isn't part of it.");
+        var (what, type) = path switch
+        {
+            _ when path.StartsWith("$.gadgets", StringComparison.Ordinal) => ("A gadget", typeof(FlowGadget)),
+            _ when path.StartsWith("$.links", StringComparison.Ordinal) => ("A link", typeof(FlowLink)),
+            _ when Regex.IsMatch(path, @"\.tools\b") => ("A step's tools", typeof(FlowTools)),
+            _ when Regex.IsMatch(path, @"\.(inputs|outputs)\b") => ("An input or output", typeof(FlowField)),
+            _ when path.StartsWith("$.nodes", StringComparison.Ordinal) => ("A step", typeof(FlowNode)),
+            _ => ("A workflow", typeof(FlowDefinition)),
+        };
+        var names = type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Where(p => p.CanWrite).Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name));
+        return $"The workflow can't be read at {path}: {message} {what} has {string.Join(", ", names)}."
+               + (type != typeof(FlowGadget) ? "" : $" source is {string.Join(", ", FlowGadget.Sources)}; steps is a list of step ids; combine is sum or latest; "
+                   + $"limit is a number, and atLimit is pause, warn or goal, which makes the limit a goal; show is {string.Join(", ", FlowGadget.Shapes)}.");
     }
 
     // ------------------------------------------------------------ shape
@@ -212,6 +237,7 @@ public sealed class FlowDefinition
         Description ??= "";
         Nodes ??= [];
         Links ??= [];
+        Gadgets ??= [];
         foreach (var n in Nodes)
         {
             n.Id = (n.Id ?? "").Trim();
@@ -236,9 +262,23 @@ public sealed class FlowDefinition
             l.When = (l.When ?? FlowLink.Always).Trim().ToLowerInvariant();
             l.AtLimit = (l.AtLimit ?? "ask").Trim().ToLowerInvariant();
         }
+        foreach (var g in Gadgets)
+        {
+            g.Id = (g.Id ?? "").Trim();
+            if (g.Id.Length == 0) g.Id = FreeId(g.Name, Gadgets.Select(o => o.Id), "gadget");
+            g.Name = string.IsNullOrWhiteSpace(g.Name) ? g.Id : g.Name.Trim();
+            g.Unit = (g.Unit ?? "").Trim();
+            g.Instructions ??= "";
+            g.Steps = (g.Steps ?? []).Distinct().ToList();
+            g.Source = Word(g.Source, FlowGadget.Updates);
+            g.Combine = Word(g.Combine, FlowGadget.Sum);
+            g.AtLimit = Word(g.AtLimit, FlowGadget.Pause);
+            g.Show = Word(g.Show, "number");
+        }
         LimitLoops();
         Place();
 
+        static string Word(string? s, string otherwise) => string.IsNullOrWhiteSpace(s) ? otherwise : s.Trim().ToLowerInvariant();
         static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
     }
 
@@ -278,13 +318,15 @@ public sealed class FlowDefinition
     }
 
     /// <summary>An id made from a name that no step has yet.</summary>
-    internal string FreeId(string? name)
+    internal string FreeId(string? name) => FreeId(name, Nodes.Select(n => n.Id), "step");
+
+    internal static string FreeId(string? name, IEnumerable<string> taken, string otherwise)
     {
         var stem = Regex.Replace((name ?? "").ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
         if (stem.Length > 30) stem = stem[..30].Trim('-');
-        if (stem.Length == 0) stem = "step";
+        if (stem.Length == 0) stem = otherwise;
         var id = stem;
-        for (int n = 2; Nodes.Any(x => x.Id == id); n++) id = $"{stem}-{n}";
+        for (int n = 2; taken.Contains(id); n++) id = $"{stem}-{n}";
         return id;
     }
 
@@ -364,6 +406,20 @@ public sealed class FlowDefinition
             if (l.AtLimit is not ("ask" or "continue" or "stop")) yield return $"At a link's limit the run can ask, continue or stop, not '{l.AtLimit}'.";
             if (Links.Count(o => o.Id == l.Id) > 1) yield return $"Two links go from {from.Name} to {Node(l.To)!.Name} on {l.When}.";
         }
+        if (Gadgets.Count > MaxGadgets) yield return $"A workflow has at most {MaxGadgets} gadgets.";
+        foreach (var g in Gadgets)
+        {
+            if (!Regex.IsMatch(g.Id, "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$"))
+                yield return $"'{g.Id}' can't be a gadget's id: use letters, digits, dots, dashes and underscores.";
+            if (Gadgets.Count(o => o.Id == g.Id) > 1) yield return $"Two gadgets have the id '{g.Id}'.";
+            if (!FlowGadget.Sources.Contains(g.Source)) yield return $"The gadget {g.Name} has the source '{g.Source}'. Use {string.Join(", ", FlowGadget.Sources)}.";
+            if (g.Combine is not (FlowGadget.Sum or FlowGadget.Latest)) yield return $"The gadget {g.Name} combines by sum or latest, not '{g.Combine}'.";
+            if (g.AtLimit is not (FlowGadget.Pause or FlowGadget.Warn or FlowGadget.Goal)) yield return $"The gadget {g.Name} can pause, warn or be a goal at its limit, not '{g.AtLimit}'.";
+            if (!FlowGadget.Shapes.Contains(g.Show)) yield return $"The gadget {g.Name} shows as {string.Join(", ", FlowGadget.Shapes)}, not '{g.Show}'.";
+            if (g.Limit is { } limit && !(limit > 0 && double.IsFinite(limit))) yield return $"The limit of the gadget {g.Name} must be more than 0.";
+            foreach (var s in g.Steps.Where(s => s != FlowGadget.Session && Node(s) is not { IsSession: true }))
+                yield return Node(s) is null ? $"The gadget {g.Name} is tied to '{s}', which isn't a step." : $"The gadget {g.Name} is tied to {Node(s)!.Name}, which has no session.";
+        }
         if (UnlimitedLoop() is { } loop)
             yield return $"The loop through {Node(loop[0].From)?.Name} and {Node(loop[0].To)?.Name} never ends. Give one of its links a limit.";
         if (Nodes.Count > 0 && Starts().Count == 0) yield return "Nothing starts this workflow: every step only helps another.";
@@ -386,6 +442,9 @@ public sealed class FlowDefinition
                 if (!before.Any(b => b.Outputs.Any(o => o.Name.Equals(input.Name, StringComparison.OrdinalIgnoreCase))))
                     yield return $"{n.Name} expects '{input.Name}', but no step before it hands that over.";
         }
+
+        foreach (var g in Gadgets.Where(g => g.Reported && g.Instructions.Trim().Length == 0))
+            yield return $"Nothing says when to update the gadget {g.Name}.";
 
         // A gate and the user's decision hand on the work they judged with their verdict.
         IEnumerable<FlowNode> Before(string id, HashSet<string> seen) => Links.Where(l => l.To == id).Select(l => Node(l.From)).OfType<FlowNode>()

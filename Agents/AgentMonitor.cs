@@ -46,7 +46,7 @@ public sealed class AgentMonitor
         /// <summary>"", "busy", "idle" or "waiting"; empty until the session reports anything.</summary>
         public string Status = "";
         public string? Model;
-        public long ContextTokens, ContextWindow, OutputTokens;
+        public long ContextTokens, ContextWindow, OutputTokens, InputTokens, CachedTokens;
         public DateTimeOffset? LastActivity;
         public int TurnsCompleted;
         /// <summary>What read_session reads: Codex's session file, Kimi's wire.jsonl, Antigravity's transcript.jsonl.</summary>
@@ -135,6 +135,7 @@ public sealed class AgentMonitor
                             t.LastSearch = DateTime.MinValue;
                             t.LastReply = null;
                             t.TurnsCompleted = 0;
+                            t.InputTokens = t.CachedTokens = t.OutputTokens = 0;
                         }
                     }
                     t.Status = "idle";
@@ -225,6 +226,8 @@ public sealed class AgentMonitor
         ContextTokens = t.ContextTokens,
         ContextWindow = t.ContextWindow,
         OutputTokens = t.OutputTokens,
+        InputTokens = t.InputTokens,
+        CachedTokens = t.CachedTokens,
         LastActivity = t.LastActivity,
     };
 
@@ -417,7 +420,12 @@ public sealed class AgentMonitor
                         if (info.TryGetProperty("last_token_usage", out var last) && Long(last, "input_tokens") is { } input)
                             t.ContextTokens = input;
                         if (info.TryGetProperty("total_token_usage", out var total) && Long(total, "output_tokens") is { } output)
+                        {
                             t.OutputTokens = output;
+                            // Codex counts the cached part within its input.
+                            t.CachedTokens = Long(total, "cached_input_tokens") ?? 0;
+                            t.InputTokens = Math.Max(0, (Long(total, "input_tokens") ?? 0) - t.CachedTokens);
+                        }
                         if (Long(info, "model_context_window") is > 0 and var w) t.ContextWindow = w;
                         break;
                 }
@@ -523,6 +531,7 @@ public sealed class AgentMonitor
                     t.TurnsCompleted = 0;
                     t.LastReply = null;
                     t.Status = "";
+                    t.InputTokens = t.CachedTokens = t.OutputTokens = 0;
                 }
                 t.Confirmed = true;
                 t.SessionId = owned.Id;
@@ -639,6 +648,13 @@ public sealed class AgentMonitor
                 break;
             case "interaction.request":
                 t.Status = "waiting";
+                break;
+            case "usage.record" when r.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object:
+                long fresh = (Long(usage, "inputOther") ?? 0) + (Long(usage, "inputCacheCreation") ?? 0), cached = Long(usage, "inputCacheRead") ?? 0;
+                t.InputTokens += fresh;
+                t.CachedTokens += cached;
+                t.OutputTokens += Long(usage, "output") ?? 0;
+                t.ContextTokens = fresh + cached;
                 break;
             case "turn.ended":
                 t.Status = "idle";

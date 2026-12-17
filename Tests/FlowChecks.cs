@@ -31,6 +31,93 @@ internal static class FlowChecks
         Briefs();
         ToolLimits();
         Catalog();
+        Gadgets();
+        Tokens();
+    }
+
+    private static void Gadgets()
+    {
+        var d = FlowDefinition.Parse("""
+            { "name": "Film", "nodes": [ { "id": "make", "name": "Make" }, { "id": "cut", "name": "Cut" }, { "id": "look", "kind": "user", "name": "Look" } ],
+              "links": [ { "from": "make", "to": "cut" }, { "from": "cut", "to": "look" } ],
+              "gadgets": [ { "id": "spend", "name": "Spend", "unit": "credits", "steps": ["make", "cut"], "required": true, "limit": 50, "instructions": "Add each cost." },
+                           { "id": "done", "name": "Done", "steps": ["make"], "combine": "latest", "atLimit": "goal", "instructions": "Count." } ] }
+            """);
+        Check(FlowDefinition.Parse(d.ToJson()).ToJson() == d.ToJson() && d.Gadget("spend")!.AtLimit == "pause", "gadgets round-trip, and a limit pauses unless said otherwise");
+        Fails(() => FlowDefinition.Parse("""{ "nodes": [ { "name": "A" } ], "gadgets": [ { "id": "x", "name": "X", "steps": ["nope"] } ] }"""), "isn't a step");
+        Fails(() => FlowDefinition.Parse("""{ "nodes": [ { "name": "A" }, { "id": "u", "kind": "user" } ], "gadgets": [ { "id": "x", "name": "X", "steps": ["u"] } ] }"""), "no session");
+        Fails(() => FlowDefinition.Parse("""{ "nodes": [ { "name": "A" } ], "gadgets": [ { "id": "x", "name": "X", "limit": -1 } ] }"""), "more than 0");
+
+        Refused("""{ "nodes": [ { "name": "A" } ], "gadgets": [ { "id": "x", "kind": "tokens" } ] }""", "'kind' isn't part of it. A gadget has id, name, unit, source, steps");
+        Refused("""{ "nodes": [ { "name": "A" } ], "gadgets": [ { "id": "x", "steps": [ { "id": "a" } ] } ] }""", "steps is a list of step ids");
+        Refused("""{ "nodes": [ { "name": "A", "tools": { "shell": false } } ] }""", "A step's tools has edit, commands, web");
+
+        var flow = new FlowState { Definition = d };
+        var e = new FlowEngine(flow);
+        Fails(() => e.Report("make", "spend", 1, null, null, null), "hasn't run yet");
+        e.Start("Make a film");
+        Check(d.Gadget("spend")!.Value(d, flow.Run) is null, "a gadget nobody reported has no value");
+        Check(FlowBrief.For(flow, d.Node("make")!, "C:\\x") is var brief && brief.Contains("- spend: Spend, now 0 of 50 credits. Add each cost.") && brief.Contains("- done: Done"), "a step is told its gadgets");
+        Fails(() => e.Finish("make", "done", "made", null, "claude"), "Spend (gadget spend)");
+        Check(e.Report("make", "Spend", 20, null, null, "a clip") == "Spend is at 20 of 50 credits.", "a gadget is found by its name, and says where it stands");
+        e.Report("make", "spend", 5.5, null, null, null);
+        Fails(() => e.Report("make", "spend", 1, 1, null, null), "either add");
+        Fails(() => e.Report("make", "spend", null, null, null, null), "either add");
+        Fails(() => e.Report("make", "spend", double.NaN, null, null, null), "isn't a number");
+        Fails(() => e.Report("make", "spend", null, null, 900, null), "Only the user");
+        Fails(() => e.Report("cut", "done", 1, null, null, null), "spend");
+        e.Report("make", "done", null, 0, 4, null);
+        e.Report("make", "done", null, 3, null, null);
+        Check(d.Gadget("done")!.InWords(d, flow.Run) == "3 of 4", "a step sets the goal of a run and counts toward it");
+        e.Finish("make", "done", "made", null, "claude");
+
+        e.Report("cut", "spend", null, 10, null, null);
+        e.Report("cut", "spend", null, 12, null, null);
+        Check(d.Gadget("spend")!.Value(d, flow.Run) == 37.5, "setting a sum replaces only the step's own part");
+        e.Effects.Clear();
+        Check(e.Report("cut", "spend", 12.5, null, null, null).Contains("finish with what you have") && flow.Run!.State == FlowRun.Paused && flow.Run.Gadget("spend").Holds
+            && e.Effects.Single() is { Kind: FlowEffectKind.Limit, Node: "spend" }, "a limit that is reached pauses the run and tells the step and the user");
+        e.Report("cut", "spend", 1, null, null, null);
+        Check(e.Effects.Count == 1, "the user is told of a limit once");
+        Check(FlowBrief.For(flow, d.Node("cut")!, "x").Contains("Don't go over the limit"), "a step is held to a limit");
+        e.Continue();
+        Check(e.Report("cut", "spend", 1, null, null, null).Contains("go on with your work") && FlowBrief.For(flow, d.Node("cut")!, "x").Contains("let this run go past the limit"), "a step hears that the user lifted the limit");
+        Check(flow.Run!.State == FlowRun.Running && !flow.Run.Gadget("spend").Holds, "the user can go on past a limit");
+        d.Gadget("spend")!.Limit = 60;
+        e.Report(FlowGadget.Session, "spend", 10, null, null, null);
+        Check(flow.Run.State == FlowRun.Paused && d.Gadget("spend")!.ByStep(d, flow.Run).Count == 3, "a new limit pauses again, and the workflow's session can report too");
+
+        var back = JsonSerializer.Deserialize<FlowState>(JsonSerializer.Serialize(flow))!;
+        Check(back.Run!.Gadget("spend").Holds && back.Definition.Gadget("spend")!.Value(back.Definition, back.Run) == 62 && back.Run.Gadget("spend").Points.Count == 8, "gadgets are saved with the run");
+        for (int i = 0; i < 1000; i++) back.Run.Gadget("spend").Add(new(DateTimeOffset.Now, i));
+        Check(back.Run.Gadget("spend").Points is { Count: <= FlowReading.MaxPoints } points && points[^1].Value == 999, "a long history is thinned, and keeps its end");
+        Check(FlowGadget.Format(1234.5) == "1234.5" && FlowGadget.Format(12_340) == "12.3k" && FlowGadget.Format(1_250_000) == "1.25M" && FlowGadget.Format(999_960) == "1M", "long numbers are shortened");
+    }
+
+    private static void Tokens()
+    {
+        var flow = new FlowState { Definition = FlowTemplates.BuiltIn[0].Definition.Copy() };
+        var tokens = new FlowGadget { Id = "tokens", Name = "Tokens", Source = FlowGadget.Tokens, Limit = 1000, AtLimit = FlowGadget.Warn };
+        flow.Definition.Gadgets.Add(tokens);
+        var e = new FlowEngine(flow);
+        e.Start("Build");
+        e.MeterFrom("old", new(5000, 9000, 700));
+        e.MeterFrom("older", null);
+        Check(!e.Meter("build", "older", new(400, 0, 40)) && !e.Meter("build", "old", new(5000, 9000, 700)), "what sessions used before the run doesn't count");
+        Check(e.Meter("build", "old", new(5100, 9900, 710)) && e.Meter("build", "older", new(410, 0, 41)) && e.Meter("review", "new", new(200, 50, 20)), "what they use in the run does");
+        Check(tokens.Value(flow.Definition, flow.Run) == 341 && flow.Run!.Usage["build"] == new FlowUsage(110, 900, 11), "new input and output count, and cached input is kept apart");
+        e.Meter("build", "old", new(100, 0, 10));
+        e.Meter("build", "old", new(5100, 9900, 710));
+        Check(tokens.Value(flow.Definition, flow.Run) == 341, "a record read again from its start isn't counted twice");
+        e.Effects.Clear();
+        e.Meter("review", "new", new(900, 50, 120));
+        e.Metered();
+        Check(e.Effects.Single().Kind == FlowEffectKind.Limit && flow.Run.State == FlowRun.Running && flow.Run.Gadget("tokens").Points.Count == 1, "a limit that only warns lets the run go on");
+        tokens.Steps = ["review"];
+        Check(tokens.Value(flow.Definition, flow.Run) == 1020, "a gadget tied to one step counts only that one");
+        e.Meter(FlowGadget.Session, "host", new(50, 0, 5));
+        tokens.Steps = [];
+        Check(tokens.Value(flow.Definition, flow.Run) == 1141, "the workflow's own session counts only when it is chosen");
     }
 
     private static void Definitions()
@@ -68,7 +155,7 @@ internal static class FlowChecks
 
     private static void Templates()
     {
-        Check(FlowTemplates.BuiltIn.Count == 5, "the built-in templates load");
+        Check(FlowTemplates.BuiltIn.Count == 6, "the built-in templates load");
         foreach (var t in FlowTemplates.BuiltIn.Where(t => t.Name != "Blank"))
             Check(!t.Definition.Warnings().Any(), $"the template {t.Name} has no warnings: {string.Join(" ", t.Definition.Warnings())}");
         var d = FlowTemplates.Use(FlowTemplates.BuiltIn[0], a => a == AgentKind.Claude, AgentKind.Claude);
@@ -376,6 +463,7 @@ internal static class FlowChecks
     {
         var none = McpTools.Features.None;
         var node = new McpTools.Features(false, false, Node: true);
+        Check(McpTools.Allowed("tab", "update_gadget", node) && McpTools.Allowed("tab", "update_gadget", none), "steps and the workflow's session can update gadgets");
         foreach (var t in McpTools.NodeOnly) Check(McpTools.Allowed("tab", t, node) && !McpTools.Allowed("tab", t, none) && !McpTools.Allowed("primary", t, none), $"{t} is only for a step's session");
         foreach (var t in new[] { "set_workflow", "run_workflow" }) Check(McpTools.Allowed("tab", t, none) && McpTools.Allowed("primary", t, none) && !McpTools.Allowed("tab", t, node), $"{t} isn't for steps");
         Check(McpTools.Allowed("tab", "spawn_child", node) && !McpTools.Allowed("tab", "spawn_child", node with { Children = false }), "a step sees spawn_child only when it may use it");

@@ -65,11 +65,11 @@ internal static class FlowTemplates
 
     // ------------------------------------------------------------ the ones that come with Agmen
 
-    internal static IReadOnlyList<FlowTemplate> BuiltIn { get; } = [BuildAndReview(), PlanBuildReview(), DraftAndCritique(), CompareTwo(), Blank()];
+    internal static IReadOnlyList<FlowTemplate> BuiltIn { get; } = [BuildAndReview(), PlanBuildReview(), DraftAndCritique(), CompareTwo(), ExplainerVideo(), Blank()];
 
-    private static FlowTemplate Of(string name, string description, List<FlowNode> nodes, List<FlowLink> links)
+    private static FlowTemplate Of(string name, string description, List<FlowNode> nodes, List<FlowLink> links, List<FlowGadget>? gadgets = null)
     {
-        var definition = new FlowDefinition { Name = name, Description = description, Nodes = nodes, Links = links };
+        var definition = new FlowDefinition { Name = name, Description = description, Nodes = nodes, Links = links, Gadgets = gadgets ?? [] };
         definition.Tidy();
         definition.Check();
         return new(name, description, definition);
@@ -214,6 +214,129 @@ internal static class FlowTemplates
             },
         ],
         [new() { From = "first", To = "judge" }, new() { From = "second", To = "judge" }]);
+
+    private static FlowTemplate ExplainerVideo() => Of("Explainer video",
+        "Research, script, shot list, narration, shots, edit and checks. You approve the script, the cost and the film. Gadgets follow the spending, the shots and the tokens.",
+        [
+            new()
+            {
+                Id = "research", Name = "Research", Agent = "claude",
+                Instructions = "Find out what the film has to get right. Use primary sources where there are any, and open each source yourself. Write the facts to research.md in this folder, each with its source.\n"
+                    + "Say who the film is for, what they believe before it, and the one thing they should understand after it. Spend no credits.",
+                Good = "Every fact has a source that says so. Someone who knows the subject would find nothing wrong.",
+                Outputs =
+                [
+                    new() { Name = "facts", Type = "file", Description = "research.md" },
+                    new() { Name = "audience", Description = "who it is for, and what they believe now" },
+                    new() { Name = "idea", Description = "the one thing they should understand after it, in a sentence" },
+                ],
+            },
+            new()
+            {
+                Id = "script", Name = "Script", Agent = "claude",
+                Instructions = "Write the narration to script.md: an opening that shows the problem in the first 15 seconds, one idea at a time, a concrete example for each, and an ending the viewer can use. "
+                    + "Use only facts from the research. Mark what is on screen beside each paragraph. Keep to the length the task asks for, or 90 seconds when it says nothing, at about 150 words a minute. Spend no credits.\n"
+                    + "When it comes back, change what was asked and leave the rest.",
+                Good = "It can be read aloud without stumbling, every claim is in the research, and it fits the length.",
+                Inputs = [new() { Name = "facts", Type = "file", Description = "the facts with their sources" }, new() { Name = "idea", Description = "the one thing to understand" }],
+                Outputs = [new() { Name = "script", Type = "file", Description = "script.md" }, new() { Name = "seconds", Type = "number", Description = "its length read aloud" }],
+            },
+            new()
+            {
+                Id = "check-script", Name = "Check the script", Kind = FlowNode.Gate, Agent = "codex", Fresh = true, Tools = new() { Edit = false },
+                Instructions = "Read script.md and research.md in this folder. Check each claim against the research. Read it as the viewer: where do you stop following, or stop caring?",
+                Good = "Every claim is supported by the research. The first 15 seconds give a reason to stay. Each idea has a concrete example. Nothing needs a word the film hasn't explained. The length is right.",
+                Inputs = [new() { Name = "script", Type = "file", Description = "the script" }],
+                Outputs = [new() { Name = "findings", Type = "list", Description = "each problem, with the words it is about. Empty for a pass." }],
+            },
+            new() { Id = "approve-script", Name = "Approve the script", Kind = FlowNode.User, Instructions = "Read script.md. Approve it, or send it back with what to change. Nothing has been spent yet." },
+            new()
+            {
+                Id = "shot-list", Name = "Shot list", Agent = "claude",
+                Instructions = "Plan every shot in shots.md: its number, the words it runs under, its seconds, what is seen, and how it is made. Take the cheapest way that shows the idea: a screenshot, a recording, or a diagram or animation drawn with code before a generated picture, and a picture before generated video.\n"
+                    + "Look at which tools and services you can use here, and look up their present prices. Estimate the cost of each shot, of the narration and of any music. Make nothing yet and spend no credits.",
+                Good = "Someone else could make each shot from its line. Every price was looked up, not remembered.",
+                Outputs =
+                [
+                    new() { Name = "shots", Type = "file", Description = "shots.md" },
+                    new() { Name = "count", Type = "number", Description = "how many shots" },
+                    new() { Name = "cost", Type = "number", Description = "the estimate for everything, in credits" },
+                    new() { Name = "services", Type = "list", Description = "each paid service, what it makes and what that costs" },
+                ],
+            },
+            new()
+            {
+                Id = "approve-cost", Name = "Approve the cost", Kind = FlowNode.User,
+                Instructions = "Read shots.md and the estimate. Check the limit on the gadget Credits spent: the run pauses there. Approve, and the next steps may spend up to it. Or send it back with what to change.",
+            },
+            new()
+            {
+                Id = "narration", Name = "Narration", Agent = "claude",
+                Instructions = "Make the narration from script.md, word for word, in the folder audio. Listen to it through a transcript: every word must be there and said right. Measure when each shot's words start and end, and write that to audio/timing.md.\n"
+                    + "Spend only on what shots.md names. When another step asks for a repair, make only that.",
+                Good = "The transcript matches the script, and the timing is measured on the file.",
+                Outputs = [new() { Name = "narration", Type = "file", Description = "the finished audio file" }, new() { Name = "timing", Type = "file", Description = "audio/timing.md" }],
+            },
+            new()
+            {
+                Id = "make-shots", Name = "Make the shots", Agent = "claude",
+                Instructions = "Make each shot of shots.md in the folder shots, as long as its words in the timing. Make the ones that cost nothing first. Look at every result yourself, a video through several of its frames, before you count it as done.\n"
+                    + "Spend only on what shots.md names. Make a paid shot again at most once, and then say what is still wrong with it. When another step asks for a repair, make only that.",
+                Good = "Every shot shows what its line says, has no garbled text, and fits its time.",
+                Inputs = [new() { Name = "shots", Type = "file", Description = "the shot list" }, new() { Name = "timing", Type = "file", Description = "when each shot's words are said" }],
+                Outputs = [new() { Name = "clips", Type = "list", Description = "each shot's number and file, in order" }, new() { Name = "weak", Type = "list", Description = "shots you aren't happy with, and why" }],
+            },
+            new()
+            {
+                Id = "edit", Name = "Edit", Agent = "claude", Helpers = ["make-shots", "narration"],
+                Instructions = "Put the film together as film.mp4: 1920 x 1080, the shots in order on the narration's timing, captions in film.srt, and sound at about -14 LUFS. Watch it through frames at every cut.\n"
+                    + "When the film comes back, fix what was named. Ask the step that made a shot or the narration when the piece itself has to change.",
+                Good = "Picture and words fit at every cut. There are no gaps, black frames or clipped words.",
+                Inputs = [new() { Name = "clips", Type = "list", Description = "the shots in order" }, new() { Name = "narration", Type = "file", Description = "the narration" }],
+                Outputs = [new() { Name = "film", Type = "file", Description = "film.mp4" }, new() { Name = "seconds", Type = "number", Description = "its length, measured" }],
+            },
+            new()
+            {
+                Id = "check-film", Name = "Check the film", Kind = FlowNode.Gate, Agent = "codex", Fresh = true, Tools = ReadOnly(),
+                Instructions = "Check the film itself with ffprobe and ffmpeg: its size, length, sound level, black or frozen stretches, and frames from each shot. Put working files in the system's temporary folder. Compare it with script.md and shots.md.",
+                Good = "The film is 1920 x 1080 and as long as the script. Each shot shows what the shot list says while its words are said. All text on screen is spelled right. The sound is between -16 and -12 LUFS. There are no black or frozen stretches that weren't planned.",
+                Inputs = [new() { Name = "film", Type = "file", Description = "the film" }],
+                Outputs = [new() { Name = "findings", Type = "list", Description = "each problem, with its time in the film. Empty for a pass." }],
+            },
+            new() { Id = "approve-film", Name = "Approve the film", Kind = FlowNode.User, Instructions = "Watch film.mp4. Approve it, or send it back with what to change. Nothing is published." },
+        ],
+        [
+            new() { From = "research", To = "script" },
+            new() { From = "script", To = "check-script" },
+            new() { From = "check-script", To = "script", When = FlowLink.Fail, MaxPasses = 3 },
+            new() { From = "check-script", To = "approve-script", When = FlowLink.Pass },
+            new() { From = "approve-script", To = "script", When = FlowLink.Fail, MaxPasses = 5 },
+            new() { From = "approve-script", To = "shot-list", When = FlowLink.Pass },
+            new() { From = "shot-list", To = "approve-cost" },
+            new() { From = "approve-cost", To = "shot-list", When = FlowLink.Fail, MaxPasses = 5 },
+            new() { From = "approve-cost", To = "narration", When = FlowLink.Pass },
+            new() { From = "approve-cost", To = "make-shots", When = FlowLink.Pass },
+            new() { From = "narration", To = "make-shots" },
+            new() { From = "narration", To = "edit" },
+            new() { From = "make-shots", To = "edit" },
+            new() { From = "edit", To = "check-film" },
+            new() { From = "check-film", To = "edit", When = FlowLink.Fail, MaxPasses = 3 },
+            new() { From = "check-film", To = "approve-film", When = FlowLink.Pass },
+            new() { From = "approve-film", To = "edit", When = FlowLink.Fail, MaxPasses = 5 },
+        ],
+        [
+            new()
+            {
+                Id = "credits", Name = "Credits spent", Unit = "credits", Steps = ["narration", "make-shots", "edit"], Required = true, Limit = 100, Show = "steps",
+                Instructions = "Before you make anything that costs credits, check that it fits under the limit. Right after it, add what the service says it cost, with what it was for as the note.",
+            },
+            new()
+            {
+                Id = "shots-done", Name = "Shots done", Steps = ["shot-list", "make-shots"], Combine = FlowGadget.Latest, AtLimit = FlowGadget.Goal,
+                Instructions = "The shot list sets the goal to the number of shots and the value to 0. The step that makes them sets the value after each one.",
+            },
+            new() { Id = "tokens", Name = "Tokens used", Source = FlowGadget.Tokens, Show = "steps" },
+        ]);
 
     private static FlowTemplate Blank() => Of("Blank", "One step to start from.",
         [new() { Id = "step-1", Name = "Step 1", Instructions = "Do the task." }], []);

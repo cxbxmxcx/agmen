@@ -46,6 +46,15 @@ internal static class TranscriptUsageChecks
         SessionMonitor.TailTranscript(path, state);
         Check(state.OutputTokens == 321, "nothing new reads nothing");
         File.Delete(path);
+
+        // Claude Code writes a line for each block of a reply, each with the reply's usage so far.
+        static string Block(string id, int output) =>
+            $"{{\"message\":{{\"id\":\"{id}\",\"usage\":{{\"input_tokens\":10,\"cache_creation_input_tokens\":5,\"cache_read_input_tokens\":1000,\"output_tokens\":{output}}}}}}}\n";
+        File.WriteAllText(path, Block("a", 1) + Block("a", 1) + Block("a", 90) + Block("b", 7));
+        var blocks = new SessionMonitor.UsageState();
+        SessionMonitor.TailTranscript(path, blocks);
+        Check(blocks is { OutputTokens: 97, InputTokens: 30, CachedTokens: 2000 }, $"a reply on several lines counts once: output {blocks.OutputTokens}, input {blocks.InputTokens}");
+        File.Delete(path);
     }
 
     private static void Check(bool condition, string what)

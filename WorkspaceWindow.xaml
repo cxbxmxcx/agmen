@@ -359,7 +359,9 @@
                                 Margin="8,0,0,0" Visibility="Collapsed" Click="OnSessionViewClick"
                                 ToolTip="Show this session's terminal"/>
                         <Button x:Name="FlowViewButton" Content="Workflow" Style="{StaticResource ViewButton}"
-                                Margin="2,0,8,0" Visibility="Collapsed" Click="OnFlowViewClick"/>
+                                Margin="2,0,0,0" Visibility="Collapsed" Click="OnFlowViewClick"/>
+                        <Button x:Name="BothViewButton" Content="Both" Style="{StaticResource ViewButton}"
+                                Margin="2,0,8,0" Visibility="Collapsed" Click="OnBothViewClick"/>
                         <Button x:Name="FilesButton" Style="{StaticResource ToolButton}"
                                 Margin="8,0,0,0" Visibility="Collapsed" Click="OnFilesClick"/>
                         <Button x:Name="AgentButton" Style="{StaticResource ToolButton}"
@@ -453,12 +455,18 @@
                 </ScrollViewer>
             </Border>
             <Grid>
-                <Grid x:Name="TerminalHost"/>
+                <Grid x:Name="TerminalHost" SizeChanged="OnTerminalAreaSized"/>
                 <!-- In the terminal's place while the History tab is selected: every terminal is hidden then -->
                 <local:HistoryView x:Name="HistoryPage" Visibility="Collapsed"/>
                 <local:WorkflowView x:Name="WorkflowPage" Visibility="Collapsed"/>
                 <!-- The selected session's own workflow, in its terminal's place -->
                 <local:FlowView x:Name="FlowPage" Visibility="Collapsed"/>
+                <!-- Between the workflow and the terminal, when both are shown -->
+                <Thumb x:Name="BothDivider" Visibility="Collapsed" DragDelta="OnBothDrag" DragCompleted="OnBothDragged">
+                    <Thumb.Template>
+                        <ControlTemplate TargetType="Thumb"><Border Background="#FF22222C"/></ControlTemplate>
+                    </Thumb.Template>
+                </Thumb>
                 <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center">
                     <TextBlock Text="No sessions open" FontSize="18" FontWeight="SemiBold"
                                Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center"/>

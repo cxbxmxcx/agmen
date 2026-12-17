@@ -83,6 +83,7 @@ public sealed partial class Orchestrator
                 "finish_node" => await OnUi(() => FinishNode(ActiveCaller(), args)),
                 "ask_node" => await OnUi(() => AskNode(ActiveCaller(), args)),
                 "get_workflow" => await OnUi(() => GetWorkflow(ActiveCaller())),
+                "update_gadget" => await OnUi(() => UpdateGadget(ActiveCaller(), args)),
                 "set_workflow" => await OnUi(() => SetWorkflow(ActiveCaller(), args)),
                 "run_workflow" => await OnUi(() => RunWorkflow(ActiveCaller(), args)),
                 _ => throw new ToolError($"Agmen has no tool called '{tool}'."),

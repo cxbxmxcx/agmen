@@ -14,6 +14,8 @@ public enum FlowEffectKind
     Answer,
     /// <summary>The step, or a loop at its limit, waits for the user.</summary>
     AskUser,
+    /// <summary>A gadget reached its limit; Node holds the gadget's id.</summary>
+    Limit,
     /// <summary>The run is over.</summary>
     Ended,
 }
@@ -63,6 +65,13 @@ internal sealed class FlowEngine(FlowState flow, Func<DateTimeOffset>? clock = n
     {
         if (Run.State != FlowRun.Paused) return;
         Run.State = FlowRun.Running;
+        foreach (var g in Def.Gadgets)
+            if (Run.Gadgets.GetValueOrDefault(g.Id) is { Holds: true } r && g.Value(Def, Run) >= g.Limit)
+            {
+                r.Lifted = g.Limit;
+                Note($"You let the run go past the limit of {g.Name}");
+            }
+        foreach (var g in Run.Gadgets.Values) g.Holds = false;
         Note("Continued");
         foreach (var (id, n) in Run.Nodes.ToList())
             if (n.State == FlowNodeRun.Held) Begin(id, n);
@@ -90,6 +99,7 @@ internal sealed class FlowEngine(FlowState flow, Func<DateTimeOffset>? clock = n
         Run.State = state;
         Run.EndedAt = Now;
         Run.AtLimit.Clear();
+        foreach (var g in Run.Gadgets.Values) g.Holds = false;
         foreach (var n in Run.Nodes.Values)
         {
             if (n.Active) n.State = n.Results.Count > 0 ? FlowNodeRun.Done : FlowNodeRun.Idle;
@@ -174,6 +184,9 @@ internal sealed class FlowEngine(FlowState flow, Func<DateTimeOffset>? clock = n
             NeedAttention(id, summary);
             return "The workflow waits at your step, and the user is told what blocks you. When they have sorted it out, finish the step and call finish_node again.";
         }
+        if (by != You && Def.Gadgets.Where(g => g is { Reported: true, Required: true } && g.Takes(id)
+                && run.Gadgets.GetValueOrDefault(g.Id)?.ReportedIn.GetValueOrDefault(id) != n.Passes).ToList() is { Count: > 0 } silent)
+            throw new FlowError($"Report {string.Join(" and ", silent.Select(g => $"{g.Name} (gadget {g.Id})"))} with update_gadget before you finish. If nothing changed in this pass, add 0.");
         output = by == You ? output ?? new() : CheckOutput(node, output ?? new(), folder);
         var result = new FlowResult { Node = id, Pass = n.Passes, Outcome = outcome, Summary = summary, Output = output, By = by, At = Now };
         n.Results.Add(result);
@@ -193,6 +206,94 @@ internal sealed class FlowEngine(FlowState flow, Func<DateTimeOffset>? clock = n
         else next = Follow(node, result);
         Settle();
         return run.Open ? next + " You're done with this pass: end your turn." : "That was the last step, and the run is over. End your turn.";
+    }
+
+    // ------------------------------------------------------------ gadgets
+
+    /// <summary>A step, or the session that holds the workflow, reports a gadget's number. Returns where it stands, in words.</summary>
+    internal string Report(string step, string? id, double? add, double? value, double? goal, string? note)
+    {
+        if (flow.Run is not { } run) throw new FlowError("The workflow hasn't run yet, so its gadgets have nothing to count.");
+        var mine = Def.Gadgets.Where(g => g.Reported && (step == FlowGadget.Session || g.Takes(step))).ToList();
+        if (mine.Count == 0) throw new FlowError("There is no gadget here for you to update.");
+        id = id?.Trim();
+        var gadget = mine.FirstOrDefault(g => g.Id.Equals(id, StringComparison.OrdinalIgnoreCase) || g.Name.Equals(id, StringComparison.OrdinalIgnoreCase))
+                     ?? throw new FlowError($"The gadgets you can update are {string.Join(", ", mine.Select(g => g.Id))}.");
+        if (add is null == value is null && !(goal is not null && add is null)) throw new FlowError("Give either add, to add to the number, or value, to set it.");
+        if (new[] { add, value, goal }.Any(v => v is { } x && !double.IsFinite(x))) throw new FlowError("That isn't a number.");
+        if (goal is not null && !gadget.IsGoal) throw new FlowError($"{gadget.Name} has a limit, not a goal. Only the user changes it.");
+        if (goal is <= 0) throw new FlowError("A goal is more than 0.");
+
+        var r = run.Gadget(gadget.Id);
+        if (goal is not null) r.Goal = goal;
+        bool latest = gadget.Combine == FlowGadget.Latest;
+        if (add is not null || value is not null)
+        {
+            r.Last = value ?? (latest ? r.Last : r.ByStep.GetValueOrDefault(step)) + add!.Value;
+            r.ByStep[step] = r.Last;
+            note = (note ?? "").Trim().ReplaceLineEndings(" ");
+            r.Add(new(Now, gadget.Value(Def, run) ?? 0, step, note.Length > 200 ? note[..199] + "…" : note));
+        }
+        if (run.Nodes.GetValueOrDefault(step) is { } n) r.ReportedIn[step] = n.Passes;
+        CheckLimits();
+        var stands = $"{gadget.Name} is at {gadget.InWords(Def, run)}.";
+        if (gadget.IsGoal || gadget.Limit is not { } most || !((gadget.Value(Def, run) ?? 0) >= most)) return stands;
+        if (gadget.IsLifted(run)) return stands + " The user let this run go past the limit, so go on with your work.";
+        return stands + (gadget.AtLimit == FlowGadget.Pause
+            ? " That is the limit. Don't add to it any more: finish with what you have, or finish as blocked and say what is still needed."
+            : " That is the limit, and the user has been told.");
+    }
+
+    /// <summary>A session that was there before the run: count only what it uses from here on.</summary>
+    internal void MeterFrom(string session, FlowUsage? now) => Run.Meters[session] = now;
+
+    /// <summary>Count what a session used since the last look for a step. True when that was anything.</summary>
+    internal bool Meter(string step, string session, FlowUsage now)
+    {
+        if (Run.Meters.TryGetValue(session, out var seen) && seen is null)
+        {
+            Run.Meters[session] = now;
+            return false;
+        }
+        seen ??= FlowUsage.None;
+        var more = now.Since(seen);
+        if (more == FlowUsage.None) return false;
+        Run.Meters[session] = now.Most(seen);
+        Run.Usage[step] = (Run.Usage.GetValueOrDefault(step) ?? FlowUsage.None).Plus(more);
+        return true;
+    }
+
+    /// <summary>After counting: keep the trend of the gadgets Agmen counts, and see to their limits.</summary>
+    internal void Metered()
+    {
+        foreach (var g in Def.Gadgets.Where(g => !g.Reported))
+        {
+            if (g.Value(Def, Run) is not { } value) continue;
+            var r = Run.Gadget(g.Id);
+            if (r.Points.LastOrDefault() is { } last && (last.Value == value || Now - last.At < TimeSpan.FromSeconds(20))) continue;
+            r.Add(new(Now, value));
+        }
+        CheckLimits();
+    }
+
+    private void CheckLimits()
+    {
+        if (!Run.Open) return;
+        foreach (var g in Def.Gadgets)
+        {
+            if (g.IsGoal || g.Limit is not { } most || !(g.Value(Def, Run) >= most)) continue;
+            var r = Run.Gadget(g.Id);
+            if (r.Told == most) continue;
+            r.Told = most;
+            bool pause = g.AtLimit == FlowGadget.Pause;
+            Note($"{g.Name} reached its limit: {g.InWords(Def, Run)}" + (pause ? ", so the run is paused" : ""));
+            if (pause)
+            {
+                r.Holds = true;
+                Run.State = FlowRun.Paused;
+            }
+            Effects.Add(new(FlowEffectKind.Limit, g.Id));
+        }
     }
 
     internal static bool Follows(FlowLink link, string outcome) =>
