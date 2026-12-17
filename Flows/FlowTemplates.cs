@@ -67,9 +67,9 @@ internal static class FlowTemplates
 
     internal static IReadOnlyList<FlowTemplate> BuiltIn { get; } = [BuildAndReview(), PlanBuildReview(), DraftAndCritique(), CompareTwo(), ExplainerVideo(), Blank()];
 
-    private static FlowTemplate Of(string name, string description, List<FlowNode> nodes, List<FlowLink> links, List<FlowGadget>? gadgets = null)
+    private static FlowTemplate Of(string name, string description, List<FlowNode> nodes, List<FlowLink> links)
     {
-        var definition = new FlowDefinition { Name = name, Description = description, Nodes = nodes, Links = links, Gadgets = gadgets ?? [] };
+        var definition = new FlowDefinition { Name = name, Description = description, Nodes = nodes, Links = links };
         definition.Tidy();
         definition.Check();
         return new(name, description, definition);
@@ -216,7 +216,7 @@ internal static class FlowTemplates
         [new() { From = "first", To = "judge" }, new() { From = "second", To = "judge" }]);
 
     private static FlowTemplate ExplainerVideo() => Of("Explainer video",
-        "Research, script, shot list, narration, shots, edit and checks. You approve the script, the cost and the film. Gadgets follow the spending, the shots and the tokens.",
+        "Research, script, shot list, narration, shots, edit and checks. You approve the script, the cost and the film.",
         [
             new()
             {
@@ -267,13 +267,13 @@ internal static class FlowTemplates
             new()
             {
                 Id = "approve-cost", Name = "Approve the cost", Kind = FlowNode.User,
-                Instructions = "Read shots.md and the estimate. Check the limit on the gadget Credits spent: the run pauses there. Approve, and the next steps may spend up to it. Or send it back with what to change.",
+                Instructions = "Read shots.md and the estimate. Approve, and the next steps may spend up to the estimate. Or send it back with what to change.",
             },
             new()
             {
                 Id = "narration", Name = "Narration", Agent = "claude",
                 Instructions = "Make the narration from script.md, word for word, in the folder audio. Listen to it through a transcript: every word must be there and said right. Measure when each shot's words start and end, and write that to audio/timing.md.\n"
-                    + "Spend only on what shots.md names. When another step asks for a repair, make only that.",
+                    + "Spend only on what shots.md names, and no more than it estimates; if it takes more, finish as blocked and say how much. When another step asks for a repair, make only that.",
                 Good = "The transcript matches the script, and the timing is measured on the file.",
                 Outputs = [new() { Name = "narration", Type = "file", Description = "the finished audio file" }, new() { Name = "timing", Type = "file", Description = "audio/timing.md" }],
             },
@@ -281,7 +281,7 @@ internal static class FlowTemplates
             {
                 Id = "make-shots", Name = "Make the shots", Agent = "claude",
                 Instructions = "Make each shot of shots.md in the folder shots, as long as its words in the timing. Make the ones that cost nothing first. Look at every result yourself, a video through several of its frames, before you count it as done.\n"
-                    + "Spend only on what shots.md names. Make a paid shot again at most once, and then say what is still wrong with it. When another step asks for a repair, make only that.",
+                    + "Spend only on what shots.md names, and no more than it estimates; if it takes more, finish as blocked and say how much. Make a paid shot again at most once, and then say what is still wrong with it. When another step asks for a repair, make only that.",
                 Good = "Every shot shows what its line says, has no garbled text, and fits its time.",
                 Inputs = [new() { Name = "shots", Type = "file", Description = "the shot list" }, new() { Name = "timing", Type = "file", Description = "when each shot's words are said" }],
                 Outputs = [new() { Name = "clips", Type = "list", Description = "each shot's number and file, in order" }, new() { Name = "weak", Type = "list", Description = "shots you aren't happy with, and why" }],
@@ -323,19 +323,6 @@ internal static class FlowTemplates
             new() { From = "check-film", To = "edit", When = FlowLink.Fail, MaxPasses = 3 },
             new() { From = "check-film", To = "approve-film", When = FlowLink.Pass },
             new() { From = "approve-film", To = "edit", When = FlowLink.Fail, MaxPasses = 5 },
-        ],
-        [
-            new()
-            {
-                Id = "credits", Name = "Credits spent", Unit = "credits", Steps = ["narration", "make-shots", "edit"], Required = true, Limit = 100, Show = "steps",
-                Instructions = "Before you make anything that costs credits, check that it fits under the limit. Right after it, add what the service says it cost, with what it was for as the note.",
-            },
-            new()
-            {
-                Id = "shots-done", Name = "Shots done", Steps = ["shot-list", "make-shots"], Combine = FlowGadget.Latest, AtLimit = FlowGadget.Goal,
-                Instructions = "The shot list sets the goal to the number of shots and the value to 0. The step that makes them sets the value after each one.",
-            },
-            new() { Id = "tokens", Name = "Tokens used", Source = FlowGadget.Tokens, Show = "steps" },
         ]);
 
     private static FlowTemplate Blank() => Of("Blank", "One step to start from.",

@@ -170,7 +170,7 @@ public static class McpTools
                   }
                 },
                 "gadgets": {
-                  "type": "array", "description": "Numbers the user follows above the board while it runs, such as tokens, credits spent or shots done. Leave it out to keep the present ones.",
+                  "type": "array", "description": "Optional: numbers the user follows above the board while it runs, such as tokens, credits spent or shots done. Add one only when the user asks for it. Leave it out to keep the present ones.",
                   "items": {
                     "type": "object", "additionalProperties": false,
                     "properties": {

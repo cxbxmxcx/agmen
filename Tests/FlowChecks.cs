@@ -156,6 +156,7 @@ internal static class FlowChecks
     private static void Templates()
     {
         Check(FlowTemplates.BuiltIn.Count == 6, "the built-in templates load");
+        Check(FlowTemplates.BuiltIn.All(t => t.Definition.Gadgets.Count == 0), "gadgets are the user's choice: no template brings any");
         foreach (var t in FlowTemplates.BuiltIn.Where(t => t.Name != "Blank"))
             Check(!t.Definition.Warnings().Any(), $"the template {t.Name} has no warnings: {string.Join(" ", t.Definition.Warnings())}");
         var d = FlowTemplates.Use(FlowTemplates.BuiltIn[0], a => a == AgentKind.Claude, AgentKind.Claude);
