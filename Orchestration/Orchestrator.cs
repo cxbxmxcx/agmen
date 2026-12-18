@@ -63,6 +63,7 @@ public sealed partial class Orchestrator
                 "message_sibling" => await OnUi(() => MessageSibling(ActiveCaller(), args)),
                 "read_handoff" => await ReadHandoffAsync(await OnUi(() => ActiveCaller().HandoffId), args),
                 "search_handoff" => await SearchHandoffAsync(await OnUi(() => ActiveCaller().HandoffId), args),
+                "get_working_memory" => await OnUi(() => WorkingMemoryText(ActiveCaller())),
                 "message_child" => await OnUi(() => MessageChild(from, args)),
                 "read_child" => await ReadAsync(() => Target.Of(ResolveChild(from, Str(args, "child"))), args),
                 "message_parent" => await OnUi(() => MessageParent(from, args)),

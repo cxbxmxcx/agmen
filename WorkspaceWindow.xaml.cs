@@ -825,6 +825,7 @@ public partial class WorkspaceWindow : Window
         }
         if (changed) RequestSave();
         FlowTick();
+        MemoryTick();
         PumpMessages();
         UpdateChrome();
     }
@@ -1156,6 +1157,7 @@ public partial class WorkspaceWindow : Window
         AddSiblingSharingMenu(menu);
         AddTreeMenuItems(menu);
         AddTransferMenuItems(menu);
+        Item("Working memory…", ShowMemory);
         menu.Items.Add(new Separator());
         Item("Open folder in Explorer", t => OpenFolder(t.Cwd));
         var copyId = Item("Copy session ID", t => TrySetClipboard(t.SessionId ?? ""));

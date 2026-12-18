@@ -269,6 +269,13 @@ public static class McpTools
         "annotations": { "readOnlyHint": true }
       },
       {
+        "name": "get_working_memory",
+        "title": "Read your working memory",
+        "description": "Read the working memory Agmen keeps for this session: the working context (the goal, where things stand, decisions and why, what was ruled out, next steps, the files that matter) and the lessons learned so far. Read it first when Agmen starts your session over.",
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+        "annotations": { "readOnlyHint": true }
+      },
+      {
         "name": "search_handoff",
         "title": "Search your inherited conversation",
         "description": "Find text in the conversation snapshot your tab received when forking or switching agents: messages, tool calls and their results, including parts you haven't read. Returns the newest matches first, each with an excerpt and its offset; read_handoff with that offset reads on from there. The search ignores case and matches the exact wording, so try a file name, a command or a distinctive word.",

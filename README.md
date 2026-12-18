@@ -137,6 +137,10 @@ Choose **Fork as child with context** on the card to keep working in the source 
 
 Choose **Fork under primary with context** to give the copy to the primary session instead. The new session has the same conversation and folder, but it is a child of the primary: it reports there, and it stays open when you close the tab you forked. The choice appears on every card except the primary's own, while a primary is open.
 
+### Working memory
+
+Right-click a card and choose **Working memory…** to give a session a memory that keeps its context small. After each turn, a separate Claude Opus 5.5 call at medium effort reads what the turn added and updates two notes: the **working context**, with the goal, where things stand, decisions and why, what was ruled out, next steps and the files that matter, and the **lessons**, with what worked and what you corrected. The session's own context pays nothing for this, but each turn costs one call. When the conversation passes its budget, 80,000 tokens unless you change it, Agmen starts the session over in a fresh conversation of the same agent. The new session reads the notes with `get_working_memory` and can still search the whole earlier conversation. The budget leaves out the agent's own instructions and tool definitions, which every session carries from its start. **Add the lessons to CLAUDE.md** (or AGENTS.md) adds them to the project, so every later session there starts with them. The window can also turn it on for every session in the workspace except workflow steps.
+
 Both actions carry forward recorded user and assistant messages, tool calls and results, and any previously inherited history. The new agent reads the snapshot in pages with `read_handoff`. When it is longer than about 400,000 characters, the agent starts with its opening and its most recent part, and finds anything else with `search_handoff`. Attachments appear as markers. Agmen skips private reasoning, system records and recognized credential fields in structured tool data. The amount of tool output available depends on what the source CLI recorded.
 
 ### Share an excerpt with a sibling
@@ -254,6 +258,8 @@ The floating panel lists the workspace's running Claude Code sessions. Default a
 ## Run multiple workspaces
 
 Open **Workspaces ▾ → New workspace…** in the sidebar, enter a name such as **Research**, and open it. It gets a separate window and tray icon. Choose a saved name from the sidebar or tray to return to it. Choosing an already open workspace brings its window forward.
+
+To take a session to another workspace, right-click its card and choose **Move to workspace** or **Duplicate to workspace**, then a workspace or **New workspace…**. A move stops the session and the sessions under it and resumes them, in the same conversations, in the other workspace, which opens. A duplicate starts a new session there that inherits the conversation, and the original carries on. You can also drag a card onto another open workspace's window to move it, or hold Ctrl to copy it. A session that runs a workflow, or is a step of a running one, moves once its run has stopped. The primary stays in its workspace, but you can duplicate it.
 
 Each workspace keeps its own tabs, primary session, settings, closed-session history and conversation handoffs. Closing the workspace window hides it in the tray. **Exit** in its tray menu stops that workspace's sessions. Two workspaces can use the same project folder. A managed native conversation resumes in the workspace that owns it.
 

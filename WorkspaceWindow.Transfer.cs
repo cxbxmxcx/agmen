@@ -114,6 +114,7 @@ public partial class WorkspaceWindow
         {
             if (t.SessionId is { } id) owners.Give(t.Agent, id, target.Name);
             SessionTransfer.CopyHistory(t.HandoffId, target.DataDir);
+            Memory.WorkingMemory.CopyTo(t.Id, t.Id, target.DataDir);
         }
         SessionTransfer.Post(target.DataDir, new(TransferNote.Arrive, AppPaths.WorkspaceName, saved, flows.Count > 0 ? flows : null));
 
@@ -148,7 +149,9 @@ public partial class WorkspaceWindow
         try
         {
             SessionTransfer.CopyHistory(history, target.DataDir);
-            SessionTransfer.Post(target.DataDir, new(TransferNote.Arrive, AppPaths.WorkspaceName, [SessionTransfer.Duplicate(SavedOf(tab), history)]));
+            var copy = SessionTransfer.Duplicate(SavedOf(tab), history);
+            Memory.WorkingMemory.CopyTo(tab.Id, copy.Id, target.DataDir);
+            SessionTransfer.Post(target.DataDir, new(TransferNote.Arrive, AppPaths.WorkspaceName, [copy]));
         }
         finally { ConversationHistory.DiscardCapture(history, inherited); }
         Log.Write($"transfer: copied {tab.Title} to {target.Name}");
@@ -170,6 +173,7 @@ public partial class WorkspaceWindow
                 continue;
             }
             var tab = TabFromSaved(saved with { IsPrimary = false });
+            if (tab.Agent == AgentKind.Claude && saved.SessionId is null) tab.LaunchName = saved.Title;
             if (tab.ParentId is { } parent && _tabs.All(t => t.Id != parent)) tab.ParentId = null;
             _tabs.Add(tab);
             arrived.Add(tab);
@@ -185,7 +189,6 @@ public partial class WorkspaceWindow
         Select(arrived[0]);
         UpdateChrome();
         SaveNow();
-        ShowWorkspace();
         Log.Write($"transfer: {arrived.Count} sessions arrived from {note.From}");
         Notice($"'{arrived[0].Title}'{(arrived.Count > 1 ? $" and the {arrived.Count - 1} under it" : "")} came over from {note.From}.");
     }

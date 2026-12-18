@@ -303,47 +303,59 @@ public partial class WorkspaceWindow
     /// </summary>
     internal async Task ContinueWithAsync(HostedTab source, AgentKind agent)
     {
-        try
-        {
-            if (source.Agent == agent) return;
-            if (source.SwapBlockReason() is { } reason) throw new InvalidOperationException(reason);
-            ConnectHandoffTarget(agent);
-            RequireHandoffTarget(agent, source.Cwd);
-            var target = AgentProfiles.DisplayName(agent);
-            Notice($"Switching '{source.Title}' to {target}…");
-
-            Task<bool> stopping = Task.FromResult(true);
-            var next = await StartWithHandoffAsync(source, switching: true,
-                history => NewContinuation(source, agent, history), Publish);
-            if (source.IsPrimary) FocusTab(next);
-            UpdateChrome();
-            SaveNow();
-            Notice($"'{next.Title}' now runs {target}.");
-            if (!await stopping)
-                Notice($"'{next.Title}' now runs {target}. Check whether the previous {AgentProfiles.DisplayName(source.Agent)} process is still running.");
-
-            void Publish(HostedTab replacement)
-            {
-                if (source.Title != replacement.Title) throw new InvalidOperationException("The session name changed during startup. Try again.");
-                CopyTabDetails(source, replacement);
-                ReplaceTab(source, replacement);
-                stopping = source.StopForRestartAsync(TimeSpan.FromSeconds(5));
-                if (source.Terminal is { } old) TerminalHost.Children.Remove(old);
-                RememberNativeHandoff(source);
-                if (source.IsPrimary)
-                {
-                    RememberPrimarySession(source);
-                    _state.PrimaryAgent = AgentProfiles.Id(agent);
-                }
-                else if (source.SessionId is { } nativeId)
-                    SessionHistory.Record([new HistoryEntry(source.Id, AgentProfiles.Id(source.Agent), source.Cwd,
-                        nativeId, source.Title, DateTimeOffset.Now, source.ParentId, ParentOf(source)?.Title,
-                        source.HasCategory ? source.Category.ToString() : null, source.HasNote ? source.Note : null,
-                        HandoffId: source.HandoffId)]);
-                RefreshTree();
-            }
-        }
+        if (source.Agent == agent) return;
+        try { await SwapAsync(source, agent, null); }
         catch (Exception ex) { Notice($"Couldn't switch '{source.Title}': {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// Start the tab's conversation over in a new session of <paramref name="agent"/> that inherits it,
+    /// and close the old one once the new one runs. <paramref name="prompt"/> replaces the usual first
+    /// message, which reads the whole inherited conversation.
+    /// </summary>
+    internal async Task<HostedTab> SwapAsync(HostedTab source, AgentKind agent, string? prompt)
+    {
+        if (source.SwapBlockReason() is { } reason) throw new InvalidOperationException(reason);
+        ConnectHandoffTarget(agent);
+        RequireHandoffTarget(agent, source.Cwd);
+        var target = AgentProfiles.DisplayName(agent);
+        Notice(prompt is null ? $"Switching '{source.Title}' to {target}…" : $"Starting '{source.Title}' over from its working memory…");
+
+        Task<bool> stopping = Task.FromResult(true);
+        var next = await StartWithHandoffAsync(source, switching: true, history =>
+        {
+            var tab = NewContinuation(source, agent, history);
+            if (prompt is not null) tab.InitialPrompt = prompt;
+            return tab;
+        }, Publish);
+        if (source.IsPrimary) FocusTab(next);
+        UpdateChrome();
+        SaveNow();
+        Notice(prompt is null ? $"'{next.Title}' now runs {target}." : $"'{next.Title}' started over from its working memory.");
+        if (!await stopping)
+            Notice($"'{next.Title}' now runs {target}. Check whether the previous {AgentProfiles.DisplayName(source.Agent)} process is still running.");
+        return next;
+
+        void Publish(HostedTab replacement)
+        {
+            if (source.Title != replacement.Title) throw new InvalidOperationException("The session name changed during startup. Try again.");
+            CopyTabDetails(source, replacement);
+            ReplaceTab(source, replacement);
+            stopping = source.StopForRestartAsync(TimeSpan.FromSeconds(5));
+            if (source.Terminal is { } old) TerminalHost.Children.Remove(old);
+            RememberNativeHandoff(source);
+            if (source.IsPrimary)
+            {
+                RememberPrimarySession(source);
+                _state.PrimaryAgent = AgentProfiles.Id(agent);
+            }
+            else if (source.SessionId is { } nativeId)
+                SessionHistory.Record([new HistoryEntry(source.Id, AgentProfiles.Id(source.Agent), source.Cwd,
+                    nativeId, source.Title, DateTimeOffset.Now, source.ParentId, ParentOf(source)?.Title,
+                    source.HasCategory ? source.Category.ToString() : null, source.HasNote ? source.Note : null,
+                    HandoffId: source.HandoffId)]);
+            RefreshTree();
+        }
     }
 
     internal void ReplaceTab(HostedTab source, HostedTab replacement)

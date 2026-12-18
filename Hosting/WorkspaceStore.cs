@@ -50,6 +50,8 @@ public sealed class WorkspaceState
     public Dictionary<Guid, Agmen.Flows.FlowState>? Flows { get; set; }
     /// <summary>With a session and its workflow both shown: side by side rather than one above the other, and the workflow's share.</summary>
     public bool? FlowBeside { get; set; }
+    /// <summary>Whether sessions keep a working memory unless one says otherwise. Steps of workflows don't.</summary>
+    public bool? MemoryForAll { get; set; }
     public double? FlowShare { get; set; }
 
     internal void RememberNativeHandoff(HostedTab tab)
