@@ -123,7 +123,7 @@ public partial class WorkspaceWindow
         catch (Exception ex) { Notice($"Couldn't start '{tab.Title}' over: {ex.Message}"); }
     }
 
-    private void ShowMemory(HostedTab tab)
+    internal void ShowMemory(HostedTab tab)
     {
         var window = new MemoryWindow(this, tab.Id) { Owner = IsVisible ? this : null };
         window.Show();

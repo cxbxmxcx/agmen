@@ -59,6 +59,7 @@ public partial class WorkspaceWindow : Window
         InitPlugin();
         RestoreFlows();
         FlowPage.Attach(this);
+        InspectorPage.Attach(this);
         InitLinks();
         InitMailbox();
 
@@ -675,7 +676,7 @@ public partial class WorkspaceWindow : Window
         {
             if (!IsActive || SelectedTab is not { } tab) return;
             if (tab.ShowsTerminal) tab.Terminal?.Focus();
-            else if (!FlowPage.IsKeyboardFocusWithin) FlowPage.Focus();
+            else if (SidePage(tab) is { IsKeyboardFocusWithin: false } page) page.Focus();
         });
 
     private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -704,6 +705,13 @@ public partial class WorkspaceWindow : Window
     {
         var scope = WorkspaceSessions.Current;
         return RestoreService.RecentFromTranscripts(window, id => scope.Visible(AgentKind.Claude, id));
+    }
+
+    /// <summary>The transcript the inspector reads, or none when the agent hasn't written one or it isn't this workspace's.</summary>
+    internal string? InspectTranscript(HostedTab tab)
+    {
+        try { return HandoffTranscript(tab); }
+        catch (InvalidOperationException) { return null; }
     }
 
     private string? HandoffTranscript(HostedTab tab)
@@ -1158,6 +1166,7 @@ public partial class WorkspaceWindow : Window
         AddTreeMenuItems(menu);
         AddTransferMenuItems(menu);
         Item("Working memory…", ShowMemory);
+        Item("Inspect", t => ShowInspector(t, true));
         menu.Items.Add(new Separator());
         Item("Open folder in Explorer", t => OpenFolder(t.Cwd));
         var copyId = Item("Copy session ID", t => TrySetClipboard(t.SessionId ?? ""));

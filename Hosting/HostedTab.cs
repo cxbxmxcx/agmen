@@ -158,11 +158,13 @@ public sealed class HostedTab : INotifyPropertyChanged
     internal int TurnsEnded { get; private set; }
     /// <summary>Who started the turn under way or just over: "user", or the sender of a typed message.</summary>
     internal string TurnStartedBy => _turnStartedBy;
-    /// <summary>The user looks at this session's workflow rather than its terminal.</summary>
-    internal bool ShowsFlow { get; set; }
-    /// <summary>With the workflow, the terminal shows too, beside or below it.</summary>
+    /// <summary>The user looks at this session's inspector, or its workflow, rather than its terminal.</summary>
+    internal bool ShowsSide { get; set; }
+    /// <summary>The page shown in the terminal's place is the session's workflow, not its inspector.</summary>
+    internal bool SideIsFlow { get; set; }
+    /// <summary>With the inspector or the workflow, the terminal shows too, beside or below it.</summary>
     internal bool ShowsBoth { get; set; }
-    internal bool ShowsTerminal => !ShowsFlow || ShowsBoth;
+    internal bool ShowsTerminal => !ShowsSide || ShowsBoth;
 
     /// <summary>How the agent starts: the user's settings for it, with this session's own model and effort.</summary>
     private AgentLaunch Launch

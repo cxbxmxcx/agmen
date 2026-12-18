@@ -175,19 +175,18 @@ A plugin sets a workspace up for one kind of project. It gives the workspace rol
 
 [docs/plugins.md](docs/plugins.md) explains how to write a plugin. `Agmen.exe --check-plugin <folder>` loads one and lists its roles, skills and stages, or says what's wrong.
 
-### Turn a session into a workflow
+### Inspect a session
 
-Every session has two views: **Session**, its terminal, and **Workflow**. **Both** shows them together, so you can change the workflow by talking to the session and watch it happen; click it again to switch between side by side and one above the other. Pick a template there, or ask the session's agent to make a workflow for you, and the session holds a workflow of child sessions.
+Every session has three views: **Session**, its terminal, **Inspector**, and **Both**, which shows the two together; click **Both** again to switch between side by side and one above the other. You can also choose **Inspect** from a card's menu. The inspector shows the session as its agent sees it, for Claude Code, Codex, Kimi Code and Antigravity alike, read from the agent's own files and again after each turn:
 
-- **Steps.** Each step is a child session of Claude Code, Codex, Kimi Code or Antigravity, with its own instructions, the inputs it expects, the output it must hand back, its model and its tools. Agmen checks an output against its form before it passes it on.
-- **Gates.** A gate is a session that judges the work before it against what you said good looks like. It passes the work on, or sends it back with what to change. **Your decision** is a gate where you do that yourself.
-- **Loops.** A link that runs back has a limit: at most so many times in a run. Then Agmen asks you, goes on, or stops, as you chose.
-- **Helpers.** A step can hand a piece of its work, such as a review, to another step and go on with the answer.
-- **Changes while it runs.** Edit anything during a run. A step picks up new instructions, tools or another agent at its next pass, or at once with **Do the pass again**. A step that changes agents keeps its conversation.
-- **Gadgets, if you want them.** Numbers to follow above the steps, such as tokens used, credits spent or shots done. Tie one to any number of steps. Agmen counts tokens and passes itself; everything else the sessions report, as you tell them to, and a step can be made to report before it finishes. At a limit, a gadget can pause the run or tell you. Reports are what the agents say they spent, so check the service's own bill, and a step that is already working isn't stopped by a limit.
-- **Templates.** Save a workflow as a template to use it in other sessions and workspaces.
+- **Overview.** The model, effort and permissions, the conversation and its transcript, turns and requests, the context at each request, output tokens, cost where Claude Code records it, compactions, and the working memory.
+- **Context.** What fills the context now: the system prompt, the tool definitions, what the agent added (reminders, skill and tool lists, memory), your messages, replies, thinking, tool calls and tool results, with the largest records. The agent counts only the whole, so the parts are its count split by the size of each part's text.
+- **Tools.** The tools sent to the model, by MCP server, with the size of each definition, tools known by name only, servers that failed to start, and the tool calls made with what they returned.
+- **Memory.** The instruction files the agent reads for this folder (CLAUDE.md, AGENTS.md, GEMINI.md, Claude's auto memory), the working memory, and the skills listed to the model.
+- **System prompt.** The whole prompt, where the agent records it. Antigravity doesn't.
+- **Conversation.** Every record, filtered by kind, with its full text. Records from before the last compaction are dimmed: the model no longer sees them.
 
-Claude Code and Codex enforce a step's tool settings. Kimi Code and Antigravity are only told them. Two gaps: an MCP server can bring tools of its own, unless you choose **Only Agmen's**, and Codex's terminal app keeps a tool that can open another Codex thread. A workflow never gives an agent more permission than your own settings do. When Agmen closes during a run, the run comes back paused.
+Workflows of child sessions are put away for now: their tab and tools are hidden. Set `AGMEN_WORKFLOWS=1` before starting Agmen to bring them back.
 
 ### Messages that don't trample your typing
 

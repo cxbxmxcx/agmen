@@ -206,7 +206,7 @@ public partial class WorkspaceWindow
 
     private void FlowAlert(HostedTab host, string text)
     {
-        if (IsActive && host == SelectedTab && host.ShowsFlow) return;
+        if (IsActive && host == SelectedTab && host is { ShowsSide: true, SideIsFlow: true }) return;
         host.Flag("workflow");
         if (IsActive) return;
         Flash();
@@ -485,7 +485,8 @@ public partial class WorkspaceWindow
     /// <summary>Show the selected session's workflow in place of its terminal, or go back.</summary>
     internal void ShowFlow(HostedTab tab, bool show, string? node = null, bool? both = null)
     {
-        tab.ShowsFlow = show;
+        tab.ShowsSide = show;
+        if (show) tab.SideIsFlow = true;
         tab.ShowsBoth = show && (both ?? tab.ShowsBoth);
         if (SelectedTab != tab) Select(tab);
         ShowSelected();
@@ -494,15 +495,34 @@ public partial class WorkspaceWindow
         FocusSelectedTerminalSoon();
     }
 
-    /// <summary>The selected session's terminal, or its workflow page. Every other terminal is hidden.</summary>
+    /// <summary>Show the selected session's inspector in place of its terminal, or beside it, or go back.</summary>
+    internal void ShowInspector(HostedTab tab, bool show, bool? both = null, string? section = null)
+    {
+        tab.ShowsSide = show;
+        if (show) tab.SideIsFlow = false;
+        tab.ShowsBoth = show && (both ?? tab.ShowsBoth);
+        if (SelectedTab != tab) Select(tab);
+        ShowSelected();
+        if (show && section is not null) InspectorPage.ShowSection(section);
+        UpdateChrome();
+        FocusSelectedTerminalSoon();
+    }
+
+    /// <summary>The page shown in a session's terminal's place: its workflow, while workflows are on, or its inspector.</summary>
+    private FrameworkElement? SidePage(HostedTab tab) =>
+        !tab.ShowsSide ? null : tab.SideIsFlow && FlowFeature.Enabled ? FlowPage : InspectorPage;
+
+    /// <summary>The selected session's terminal, or its inspector or workflow. Every other terminal is hidden.</summary>
     private void ShowSelected()
     {
         var selected = SelectedTab;
         foreach (var t in _tabs)
             if (t.Terminal is { } ctl) ctl.Visibility = t == selected && t.ShowsTerminal ? Visibility.Visible : Visibility.Hidden;
-        bool flow = selected is { ShowsFlow: true } && !PageShown;
-        if (flow) FlowPage.Show(selected!);
-        FlowPage.Visibility = flow ? Visibility.Visible : Visibility.Collapsed;
+        var page = selected is null || PageShown ? null : SidePage(selected);
+        if (page == FlowPage) FlowPage.Show(selected!);
+        if (page == InspectorPage) InspectorPage.Show(selected!);
+        FlowPage.Visibility = page == FlowPage ? Visibility.Visible : Visibility.Collapsed;
+        InspectorPage.Visibility = page == InspectorPage ? Visibility.Visible : Visibility.Collapsed;
         PlaceBoth();
     }
 
@@ -519,13 +539,13 @@ public partial class WorkspaceWindow
     private void PlaceBoth()
     {
         var tab = SelectedTab;
-        bool both = tab is { ShowsFlow: true, ShowsBoth: true } && !PageShown && TerminalHost.ActualWidth > 0;
+        bool both = tab is { ShowsSide: true, ShowsBoth: true } && !PageShown && TerminalHost.ActualWidth > 0;
         bool beside = FlowBeside;
         double room = beside ? TerminalHost.ActualWidth : TerminalHost.ActualHeight;
         double least = Math.Min(beside ? 320 : 150, room * 0.4);
         double size = Math.Round(Math.Clamp(room * (_state.FlowShare ?? (beside ? 0.55 : 0.6)), least, Math.Max(least, room - least)));
         BothDivider.Visibility = both ? Visibility.Visible : Visibility.Collapsed;
-        FlowPage.Margin = !both ? default : beside ? new Thickness(0, 0, room - size, 0) : new Thickness(0, 0, 0, room - size);
+        FlowPage.Margin = InspectorPage.Margin = !both ? default : beside ? new Thickness(0, 0, room - size, 0) : new Thickness(0, 0, 0, room - size);
         if (both)
         {
             BothDivider.Cursor = beside ? System.Windows.Input.Cursors.SizeWE : System.Windows.Input.Cursors.SizeNS;
@@ -555,34 +575,45 @@ public partial class WorkspaceWindow
     private void OnBothViewClick(object sender, RoutedEventArgs e)
     {
         if (SelectedTab is not { } tab) return;
-        if (tab is { ShowsFlow: true, ShowsBoth: true })
+        if (tab is { ShowsSide: true, ShowsBoth: true })
         {
             (_state.FlowBeside, _state.FlowShare) = (!FlowBeside, null);
             RequestSave();
         }
-        ShowFlow(tab, true, both: true);
+        if (tab.SideIsFlow && FlowFeature.Enabled) ShowFlow(tab, true, both: true);
+        else ShowInspector(tab, true, both: true);
     }
 
     private void UpdateFlowButtons(HostedTab? tab)
     {
-        bool step = tab is not null && NodeOf(tab) is not null;
+        bool step = FlowFeature.Enabled && tab is not null && NodeOf(tab) is not null;
         SessionViewButton.Visibility = tab is null || step ? Visibility.Collapsed : Visibility.Visible;
-        FlowViewButton.Visibility = tab is null ? Visibility.Collapsed : Visibility.Visible;
+        InspectorViewButton.Visibility = SessionViewButton.Visibility;
+        FlowViewButton.Visibility = tab is null || !FlowFeature.Enabled ? Visibility.Collapsed : Visibility.Visible;
         BothViewButton.Visibility = SessionViewButton.Visibility;
         if (tab is null) return;
-        SessionViewButton.Tag = tab.ShowsFlow ? null : "selected";
-        FlowViewButton.Tag = tab is { ShowsFlow: true, ShowsBoth: false } ? "selected" : null;
-        BothViewButton.Tag = tab is { ShowsFlow: true, ShowsBoth: true } ? "selected" : null;
-        BothViewButton.ToolTip = !tab.ShowsBoth ? "Show the workflow and this session together, to change it by talking to the session"
-            : FlowBeside ? "Put the session below the workflow" : "Put the session beside the workflow";
+        bool flow = tab.SideIsFlow && FlowFeature.Enabled;
+        string side = flow ? "workflow" : "inspector";
+        SessionViewButton.Tag = tab.ShowsSide ? null : "selected";
+        InspectorViewButton.Tag = tab is { ShowsSide: true, ShowsBoth: false } && !flow ? "selected" : null;
+        FlowViewButton.Tag = tab is { ShowsSide: true, ShowsBoth: false } && flow ? "selected" : null;
+        BothViewButton.Tag = tab is { ShowsSide: true, ShowsBoth: true } ? "selected" : null;
+        BothViewButton.ToolTip = !tab.ShowsBoth ? (flow ? "Show the workflow and this session together, to change it by talking to the session" : "Show the inspector and this session together")
+            : FlowBeside ? $"Put the session below the {side}" : $"Put the session beside the {side}";
+        if (!FlowFeature.Enabled) return;
         FlowViewButton.Content = step ? "◂  Workflow" : "Workflow";
         FlowViewButton.ToolTip = step ? $"Show this step in {NodeOf(tab)!.Value.Host.Title}'s workflow"
-            : FlowOf(tab.Id) is { } flow ? $"Show this session's workflow, {flow.Definition.Name}" : "Turn this session into a workflow of child sessions";
+            : FlowOf(tab.Id) is { } flowState ? $"Show this session's workflow, {flowState.Definition.Name}" : "Turn this session into a workflow of child sessions";
     }
 
     private void OnSessionViewClick(object sender, RoutedEventArgs e)
     {
         if (SelectedTab is { } tab) ShowFlow(tab, false);
+    }
+
+    private void OnInspectorViewClick(object sender, RoutedEventArgs e)
+    {
+        if (SelectedTab is { } tab) ShowInspector(tab, true, both: false);
     }
 
     private void OnFlowViewClick(object sender, RoutedEventArgs e)

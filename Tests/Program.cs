@@ -28,17 +28,21 @@ internal static class Program
         if (args is ["--codex-state-host", var stateMarker]) { RedirectedTerminalChecks.RunCodexStateHost(stateMarker); return; }
         if (args is ["--codex-state-child", var stateFile]) { RedirectedTerminalChecks.RunCodexStateChild(stateFile); return; }
         if (args is ["--routing-host", var helper]) { WorkspaceRoutingChecks.RunHost(helper); return; }
+        if (args is ["--inspect", var agentName, var transcript, var folder]) { InspectChecks.Print(agentName, transcript, folder); return; }
         string instance = "Agmen-tests-" + Guid.NewGuid().ToString("N");
         Environment.SetEnvironmentVariable("AGMEN_INSTANCE", instance);
         string scratch = AppPaths.DataDir;
         if (Path.GetFileName(scratch) != instance) throw new InvalidOperationException("Expected an isolated test instance.");
         Directory.CreateDirectory(scratch);
+        // Workflows are put away in the app, but their checks still run.
+        Agmen.Flows.FlowFeature.Enabled = true;
         try
         {
             WorkspaceSessionChecks.Run();
             NamedWorkspaceChecks.Run();
             TransferChecks.Run();
             MemoryChecks.Run();
+            InspectChecks.Run();
             PersistenceChecks.Run();
             HistoryChecks.Run();
             HistoryTreeChecks.Run();

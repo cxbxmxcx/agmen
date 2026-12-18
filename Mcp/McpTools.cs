@@ -513,6 +513,7 @@ public static class McpTools
     public static bool Allowed(string role, string tool, Features? features = null)
     {
         features ??= Features.None;
+        if (Flows.FlowFeature.Tools.Contains(tool) && !Flows.FlowFeature.Enabled) return false;
         if (PluginOnly.Contains(tool) && !features.Plugin) return false;
         if (tool == "create_worktree" && !features.Worktrees) return false;
         if (tool == "spawn_child" && !features.Children) return false;

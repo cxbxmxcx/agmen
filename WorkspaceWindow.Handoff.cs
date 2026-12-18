@@ -62,7 +62,7 @@ public partial class WorkspaceWindow
         destination.Note = source.Note;
         destination.RepliedToParent = source.RepliedToParent;
         (destination.FlowHost, destination.FlowNode, destination.FlowPass) = (source.FlowHost, source.FlowNode, source.FlowPass);
-        (destination.ShowsFlow, destination.ShowsBoth) = (source.ShowsFlow, source.ShowsBoth);
+        (destination.ShowsSide, destination.SideIsFlow, destination.ShowsBoth) = (source.ShowsSide, source.SideIsFlow, source.ShowsBoth);
         destination.RoleLine = source.RoleLine;
     }
 
