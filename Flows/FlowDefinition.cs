@@ -98,7 +98,7 @@ public sealed class FlowLink
 /// </summary>
 public sealed class FlowDefinition
 {
-    public const int MaxNodes = 24, MaxGadgets = 12, DefaultPasses = 3, MostPasses = 20;
+    public const int LongWorkflow = 6, MaxNodes = 24, MaxGadgets = 12, DefaultPasses = 3, MostPasses = 20;
 
     public string Name { get; set; } = "Workflow";
     public string Description { get; set; } = "";
@@ -428,6 +428,9 @@ public sealed class FlowDefinition
     /// <summary>What may not work as meant, though the workflow can run.</summary>
     internal IEnumerable<string> Warnings()
     {
+        int sessions = Nodes.Count(n => n.IsSession);
+        if (sessions > LongWorkflow)
+            yield return $"{sessions} steps run a session each, and every one reads its inputs again. Could some of them be one step?";
         foreach (var n in Nodes)
         {
             if (n.IsSession && n.Instructions.Trim().Length == 0) yield return $"{n.Name} has no instructions.";

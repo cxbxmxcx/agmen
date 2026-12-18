@@ -114,7 +114,7 @@ public static class McpTools
       {
         "name": "set_workflow",
         "title": "Make or change your workflow",
-        "description": "Turn this session into a workflow, or replace its workflow with a changed one. Do it only when the user asks. Each step is a child session of its own, and Agmen carries results along the links. Read get_workflow first when there is one, and pass the whole definition back with your changes. A run under way goes on with the new definition. The user sees it in this session's Workflow tab and can edit it there.",
+        "description": "Turn this session into a workflow, or replace its workflow with a changed one. Do it only when the user asks. Each step is a child session of its own, and Agmen carries results along the links. Read get_workflow first when there is one, and pass the whole definition back with your changes. A run under way goes on with the new definition. The user sees it in this session's Workflow tab and can edit it there. Use the fewest steps that do the job, most often 2 to 5: each step is a fresh session that reads its inputs again, which costs time and tokens. Let one step do what one agent can do in one go, and add a gate or a user step only where a mistake would be costly to find later. Before you make a new workflow, show the user its steps in a few lines and ask.",
         "inputSchema": {
           "type": "object", "additionalProperties": false,
           "properties": {
