@@ -45,6 +45,23 @@ internal sealed class WorkspaceSessions(string familyDirectory, string workspace
             throw new InvalidOperationException($"This conversation belongs to the '{owner}' workspace. Open that workspace to resume it.");
     }
 
+    /// <summary>Hand a conversation of this workspace to another one of the family, which may then resume it.</summary>
+    internal void Give(AgentKind agent, string sessionId, string to)
+    {
+        var path = Record(agent, sessionId);
+        string? owner = Owner(path);
+        if (owner is not null && !string.Equals(owner, workspace, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"This conversation belongs to the '{owner}' workspace.");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, to);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally { File.Delete(temp); }
+    }
+
     private string Record(AgentKind agent, string id)
     {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(AgentProfiles.Id(agent) + "/" + id.ToLowerInvariant()));

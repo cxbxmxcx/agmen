@@ -55,6 +55,19 @@ public static class ConversationHistory
         finally { File.Delete(temporary); }
     }
 
+    /// <summary>The files a saved conversation reads: its own, and those of the conversations it continues.</summary>
+    internal static List<string> FilesOf(Guid id)
+    {
+        var segment = Inspect(id);
+        var files = new List<string> { SnapshotPath(id) };
+        while (segment.Start > 0)
+        {
+            segment = InspectParent(segment);
+            files.Add(SnapshotPath(segment.Id));
+        }
+        return files;
+    }
+
     /// <summary>Release a capture that its caller has not published to any tab or saved state.</summary>
     internal static void DiscardCapture(Guid? result, Guid? inherited)
     {

@@ -166,7 +166,9 @@
                      IsTextSearchEnabled="False"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ItemContainerStyle="{StaticResource TabItem}"
-                     SelectionChanged="OnTabSelectionChanged">
+                     SelectionChanged="OnTabSelectionChanged" AllowDrop="True"
+                     PreviewMouseLeftButtonDown="OnCardPress" PreviewMouseMove="OnCardDrag"
+                     DragEnter="OnSessionDragOver" DragOver="OnSessionDragOver" Drop="OnSessionDrop">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <Grid>

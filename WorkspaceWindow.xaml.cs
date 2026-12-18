@@ -60,6 +60,7 @@ public partial class WorkspaceWindow : Window
         RestoreFlows();
         FlowPage.Attach(this);
         InitLinks();
+        InitMailbox();
 
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SaveNow(); };
@@ -284,19 +285,7 @@ public partial class WorkspaceWindow : Window
             }
             if (saved.IsPrimary && Primary is not null) continue;   // only ever one primary
             var agent = AgentProfiles.Parse(saved.Agent) ?? AgentKind.Claude;
-            var tab = saved.IsPrimary
-                ? NewPrimaryTab(agent, saved.SessionId, saved.Id)
-                : new HostedTab(saved.Cwd, saved.SessionId, saved.Id, saved.Title, TabCategories.Parse(saved.Category), agent: agent);
-            tab.Note = saved.Note ?? "";
-            tab.HandoffId = saved.HandoffId ?? HandoffForNative(agent, saved.SessionId);
-            if (saved.HandoffId.HasValue && saved.SessionId is null) tab.InitialPrompt = HandoffPrompt(saved.HandoffId);
-            tab.ParentId = saved.IsPrimary ? null : saved.ParentId;
-            tab.IsCollapsed = saved.Collapsed;
-            tab.LaunchModel = saved.Model;
-            tab.LaunchEffort = saved.Effort;
-            tab.PluginRole = saved.Role;
-            tab.FilesHiddenUpTo = saved.FilesHiddenUpTo;
-            (tab.FlowHost, tab.FlowNode) = (saved.FlowHost, saved.FlowNode);
+            var tab = TabFromSaved(saved);
             if (tab.IsPrimary) _tabs.Insert(0, tab);
             else _tabs.Add(tab);
             // Only Claude Code keeps a registry that says whether a conversation is open somewhere else.
@@ -316,6 +305,26 @@ public partial class WorkspaceWindow : Window
         UpdateChrome();
         Log.Write($"restore: {_tabs.Count} tabs, {started} resuming");
         return _tabs.Count;
+    }
+
+    /// <summary>A session as it was saved, ready to start: in this workspace's last run, or brought from another workspace.</summary>
+    private HostedTab TabFromSaved(SavedTab saved)
+    {
+        var agent = AgentProfiles.Parse(saved.Agent) ?? AgentKind.Claude;
+        var tab = saved.IsPrimary
+            ? NewPrimaryTab(agent, saved.SessionId, saved.Id)
+            : new HostedTab(saved.Cwd, saved.SessionId, saved.Id, saved.Title, TabCategories.Parse(saved.Category), agent: agent);
+        tab.Note = saved.Note ?? "";
+        tab.HandoffId = saved.HandoffId ?? HandoffForNative(agent, saved.SessionId);
+        if (saved.HandoffId.HasValue && saved.SessionId is null) tab.InitialPrompt = HandoffPrompt(saved.HandoffId);
+        tab.ParentId = saved.IsPrimary ? null : saved.ParentId;
+        tab.IsCollapsed = saved.Collapsed;
+        tab.LaunchModel = saved.Model;
+        tab.LaunchEffort = saved.Effort;
+        tab.PluginRole = saved.Role;
+        tab.FilesHiddenUpTo = saved.FilesHiddenUpTo;
+        (tab.FlowHost, tab.FlowNode) = (saved.FlowHost, saved.FlowNode);
+        return tab;
     }
 
     /// <summary>The agent last picked for a new session; Ctrl+Shift+T starts it again.</summary>
@@ -1146,6 +1155,7 @@ public partial class WorkspaceWindow : Window
         AddHandoffMenuItems(menu);
         AddSiblingSharingMenu(menu);
         AddTreeMenuItems(menu);
+        AddTransferMenuItems(menu);
         menu.Items.Add(new Separator());
         Item("Open folder in Explorer", t => OpenFolder(t.Cwd));
         var copyId = Item("Copy session ID", t => TrySetClipboard(t.SessionId ?? ""));
@@ -1242,11 +1252,7 @@ public partial class WorkspaceWindow : Window
         _saveTimer.Stop();
         LearnSessionIds();
         foreach (var tab in _tabs) RememberNativeHandoff(tab);
-        _state.Tabs = _tabs.Select(t => new SavedTab(
-            t.Id, t.Cwd, t.SessionId, t.IsPrimary ? null : t.Title, t.IsEnded, t.HasCategory ? t.Category.ToString() : null,
-            t.IsPrimary, t.HasNote ? t.Note : null, t.Agent == AgentKind.Claude ? null : AgentProfiles.Id(t.Agent),
-            t.ParentId, t.IsCollapsed, t.LaunchModel, t.LaunchEffort, t.HandoffId, t.PluginRole, t.FilesHiddenUpTo,
-            t.FlowHost, t.FlowNode)).ToList();
+        _state.Tabs = _tabs.Select(SavedOf).ToList();
         if (Primary is { } primary)
         {
             RememberPrimarySession(primary);
@@ -1256,6 +1262,12 @@ public partial class WorkspaceWindow : Window
         _state.Bounds = CaptureBounds();
         WorkspaceStore.Save(_state);
     }
+
+    private static SavedTab SavedOf(HostedTab t) => new(
+        t.Id, t.Cwd, t.SessionId, t.IsPrimary ? null : t.Title, t.IsEnded, t.HasCategory ? t.Category.ToString() : null,
+        t.IsPrimary, t.HasNote ? t.Note : null, t.Agent == AgentKind.Claude ? null : AgentProfiles.Id(t.Agent),
+        t.ParentId, t.IsCollapsed, t.LaunchModel, t.LaunchEffort, t.HandoffId, t.PluginRole, t.FilesHiddenUpTo,
+        t.FlowHost, t.FlowNode);
 
     /// <summary>Exit path: save the tabs as they are, so the next start resumes them, then stop every session.</summary>
     public void ShutdownTabs()

@@ -8,9 +8,15 @@ public partial class NewWorkspaceWindow : Window
 {
     public string WorkspaceName { get; private set; } = "";
 
-    public NewWorkspaceWindow()
+    public NewWorkspaceWindow(string? name = null, string? action = null)
     {
         InitializeComponent();
+        if (action is not null) OpenButton.Content = action;
+        if (name is not null)
+        {
+            NameBox.Text = name.Length > 64 ? name[..64] : name;
+            NameBox.SelectAll();
+        }
         ContentRendered += (_, _) => NameBox.Focus();
     }
 
