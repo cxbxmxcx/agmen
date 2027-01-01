@@ -24,9 +24,15 @@ public partial class App : Application
     private Icon? _iconIdle, _iconBusy, _iconNone;
     private HostedTab? _lastAlert;
     private string _label = "Agmen";
+    private bool _opened;
+    private (string Text, DateTime At) _problem;
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        DispatcherUnhandledException += (_, a) => { a.Handled = true; OnProblem(a.Exception); };
+        WinForms.Application.ThreadException += (_, a) => OnProblem(a.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, a) => Log.Write($"crash: {a.ExceptionObject}");
+        TaskScheduler.UnobservedTaskException += (_, a) => Log.Write($"unexpected error in the background: {a.Exception}");
         base.OnStartup(e);
 
         // A second launch for the same workspace focuses its current window.
@@ -179,6 +185,26 @@ public partial class App : Application
         // The first time Agmen runs there is nothing to restore, so show where sessions start.
         if (!AppPaths.IsDefaultWorkspace || restored > 0 || requests.Count > 0 || wantsWorkspace || WorkspaceStore.FirstRun) _workspace.ShowWorkspace();
         if (AppPaths.IsDefaultWorkspace && !wantsWorkspace) _window.ShowPanel();
+        _opened = true;
+    }
+
+    /// <summary>
+    /// An error that nothing caught. Agmen goes on after it, because ending here would end every
+    /// session in its tabs. Only one that keeps it from opening ends it, and says why.
+    /// </summary>
+    private void OnProblem(Exception ex)
+    {
+        var text = ex.ToString();
+        if (text == _problem.Text && DateTime.UtcNow - _problem.At < TimeSpan.FromMinutes(1)) return;   // it repeats
+        _problem = (text, DateTime.UtcNow);
+        Log.Write($"unexpected error: {text}");
+        if (_opened)
+        {
+            _workspace!.Notice("Agmen ran into a problem and went on. See the log.");
+            return;
+        }
+        Program.Tell($"Agmen couldn't start. {ex.GetBaseException().Message}");
+        Shutdown(1);
     }
 
     private static string TrayText(string text) => text.Length <= 63 ? text : text[..62] + "…";

@@ -11,6 +11,8 @@ namespace Agmen.Tests;
 /// inside a real ConPTY tab. Interactive CLIs rely on these handles to detect the terminal.</summary>
 internal static class RedirectedTerminalChecks
 {
+    private const int NotLogged = 3;
+
     private static string TestExe => Path.Combine(AppContext.BaseDirectory, "Agmen.Tests.exe");
 
     internal static void Run()
@@ -33,6 +35,7 @@ internal static class RedirectedTerminalChecks
             throw new TimeoutException("The GUI terminal check did not complete.");
         }
         Task.WaitAll(output, errors);
+        if (host.ExitCode == NotLogged) throw new Exception("Agmen went on after an error that nothing caught, but its log doesn't show it.");
         if (host.ExitCode != 0 || !File.Exists(marker))
             throw new Exception($"The redirected GUI did not start its terminal child. {errors.Result}");
         string redirects = File.ReadAllText(marker);
@@ -127,19 +130,23 @@ internal static class RedirectedTerminalChecks
         {
             var tab = new HostedTab(Path.GetDirectoryName(marker)!, null);
             var probe = new Window();
+            bool logged = false;
             try
             {
+                // An error that nothing catches must not end Agmen, and its sessions with it.
+                _ = Dispatcher.CurrentDispatcher.BeginInvoke(() => throw new InvalidOperationException("thrown by the check"));
                 probe.Content = tab.StartTerminal($"\"{TestExe}\" --terminal-stdio-child \"{marker}\"");
                 probe.Show();
                 var elapsed = Stopwatch.StartNew();
                 while (!File.Exists(marker) && elapsed.Elapsed < TimeSpan.FromSeconds(10))
                     await Task.Delay(50);
+                logged = File.ReadAllText(AppPaths.PathOf("agmen.log")).Contains("unexpected error: System.InvalidOperationException: thrown by the check");
             }
             finally
             {
                 tab.ReleaseTerminal();
                 probe.Close();
-                Application.Current.Shutdown();
+                Application.Current.Shutdown(logged ? 0 : NotLogged);
             }
         }, DispatcherPriority.Background);
         Environment.ExitCode = Agmen.Program.Main(["--workspace", "Terminal check"]);

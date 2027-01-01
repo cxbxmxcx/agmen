@@ -2,8 +2,8 @@
 
 Find what you see in the headings below. If it isn't here, [report it](https://github.com/cxbxmxcx/agmen/issues/new/choose), with the lines of Agmen's log from around that time. The log is `%APPDATA%\Agmen\agmen.log`; each named workspace has its own, in [its data folder](guide.md#settings-and-files). It holds folder paths and session names, so read it before you post it, and remove what you don't want public.
 
-**Starting**: [SmartScreen stops the setup](#windows-smartscreen-stops-the-setup) · [An agent isn't found](#an-agent-shows-as-not-installed) · [A session waits at the start](#a-new-session-just-sits-there) · [Antigravity won't be the primary](#antigravity-wont-start-as-the-primary)<br>
-**Sessions**: [A message doesn't go in](#a--badge-stays-on-a-card) · [No Agmen tools](#a-card-says-no-agmen-tools) · [A session is stuck](#a-session-is-stuck) · [Codex's notices](#codex-shows-a-notice-when-it-starts) · [Antigravity won't edit](#antigravity-reads-files-but-wont-change-them)<br>
+**Starting**: [SmartScreen stops the setup](#windows-smartscreen-stops-the-setup) · [Agmen couldn't start](#agmen-couldnt-start) · [An agent isn't found](#an-agent-shows-as-not-installed) · [A session waits at the start](#a-new-session-just-sits-there) · [Antigravity won't be the primary](#antigravity-wont-start-as-the-primary)<br>
+**Sessions**: [A message doesn't go in](#a--badge-stays-on-a-card) · [No Agmen tools](#a-card-says-no-agmen-tools) · [A session is stuck](#a-session-is-stuck) · [Agmen ran into a problem](#agmen-says-it-ran-into-a-problem) · [Codex's notices](#codex-shows-a-notice-when-it-starts) · [Antigravity won't edit](#antigravity-reads-files-but-wont-change-them)<br>
 **Keys and panel**: [Shift+Enter sends](#shiftenter-sends-the-message) · [A shortcut does nothing](#a-shortcut-does-nothing) · [Unregistered sessions](#the-session-panel-says-unregistered)<br>
 **[Limits worth knowing](#limits-worth-knowing)**
 
@@ -12,6 +12,10 @@ Find what you see in the headings below. If it isn't here, [report it](https://g
 ### Windows SmartScreen stops the setup
 
 Agmen isn't code-signed, so Windows doesn't know it yet. Choose **More info**, then **Run anyway**. To have the download checked against its published checksum first, install with [PowerShell](../README.md#2-install-agmen).
+
+### Agmen couldn't start
+
+The box says what was in the way. Usually Agmen can't use its own folder, `%APPDATA%\Agmen`: the disk is full, or something keeps Agmen from writing there. Put that right and start Agmen again. Your conversations are safe either way, because each agent keeps its own.
 
 ### An agent shows as (not installed)
 
@@ -45,6 +49,10 @@ The session started while Antigravity wasn't connected to this copy of Agmen. Op
 ### A session is stuck
 
 Press **Ctrl+Shift+R**. That stops the agent and starts it again on the same conversation.
+
+### Agmen says it ran into a problem
+
+Something inside Agmen failed, and it went on without it, so your sessions keep running. The log has the details. Please [report it](https://github.com/cxbxmxcx/agmen/issues/new/choose) with those lines, so it can be fixed.
 
 ### Codex shows a notice when it starts
 

@@ -33,7 +33,7 @@ public static class Program
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Tell(string problem) =>
+    internal static void Tell(string problem) =>
         System.Windows.Forms.MessageBox.Show(problem, "Agmen", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
 
     // Kept separate so the MCP server process never loads WPF.

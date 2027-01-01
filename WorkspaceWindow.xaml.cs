@@ -971,7 +971,7 @@ public partial class WorkspaceWindow : Window
               + (ended > 0 ? $" · {ended} ended" : "") + " · Ctrl+Tab switches";
     }
 
-    private void Notice(string text)
+    internal void Notice(string text)
     {
         SidebarFooter.Text = text;
         _noticeUntil = DateTime.UtcNow.AddSeconds(6);
