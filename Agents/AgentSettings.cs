@@ -23,7 +23,6 @@ public sealed record PermissionMode(string Id, string Label);
 public static class AgentSettings
 {
     private static readonly object Gate = new();
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     private static readonly Regex ModelName = new(@"^[A-Za-z0-9][A-Za-z0-9._:/@+\-\[\]]{0,79}$");
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private static string FilePath => AppPaths.PathOf("agents.json");
@@ -41,27 +40,13 @@ public static class AgentSettings
         {
             var all = Load();
             all[AgentProfiles.Id(agent)] = launch;
-            try
-            {
-                var tmp = FilePath + ".tmp";
-                File.WriteAllText(tmp, JsonSerializer.Serialize(all, Options));
-                File.Move(tmp, FilePath, overwrite: true);
-            }
+            try { SafeFile.Save(FilePath, all, backup: true); }
             catch (Exception ex) { Log.Write($"agent settings save failed: {ex.Message}"); }
         }
     }
 
-    private static Dictionary<string, AgentLaunch> Load()
-    {
-        if (_settings is not null) return _settings;
-        try
-        {
-            if (File.Exists(FilePath))
-                _settings = JsonSerializer.Deserialize<Dictionary<string, AgentLaunch>>(File.ReadAllText(FilePath));
-        }
-        catch (Exception ex) { Log.Write($"agents.json unreadable: {ex.Message}"); }
-        return _settings ??= new Dictionary<string, AgentLaunch>();
-    }
+    private static Dictionary<string, AgentLaunch> Load() =>
+        _settings ??= SafeFile.Load<Dictionary<string, AgentLaunch>>(FilePath) ?? new();
 
     /// <summary>
     /// A model name safe to put on a command line: letters, digits and . _ : / @ + - [ ], as in

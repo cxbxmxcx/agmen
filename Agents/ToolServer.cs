@@ -34,7 +34,7 @@ public static class ToolServer
         entry["type"] = "stdio";
         var config = new JsonObject { ["mcpServers"] = new JsonObject { ["agmen"] = entry } };
         var path = AppPaths.PathOf("tools-mcp.json");
-        File.WriteAllText(path, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        SafeFile.Write(path, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         return path;
     }
 

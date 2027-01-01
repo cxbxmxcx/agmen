@@ -64,33 +64,17 @@ internal static class NamedWorkspaces
     internal static WorkspaceIdentity Remember(WorkspaceIdentity workspace)
     {
         if (workspace.IsDefault) return workspace;
-        Directory.CreateDirectory(workspace.DataDir);
         string marker = Path.Combine(workspace.DataDir, NameFile);
-        if (!File.Exists(marker))
+        if (!File.Exists(marker)) SafeFile.Create(marker, workspace.Name);
+        try
         {
-            var temporary = Path.Combine(workspace.DataDir, Guid.NewGuid().ToString("N") + ".tmp");
-            try
-            {
-                File.WriteAllText(temporary, workspace.Name);
-                try { File.Move(temporary, marker); }
-                catch (IOException) when (File.Exists(marker)) { /* a concurrent launch remembered the name first */ }
-            }
-            finally { File.Delete(temporary); }
+            var stored = new WorkspaceIdentity(workspace.Family, SafeFile.Read(marker));
+            if (stored.Instance == workspace.Instance) return stored;
         }
-        var stored = new WorkspaceIdentity(workspace.Family, ReadMarker(marker));
-        if (stored.Instance != workspace.Instance) throw new InvalidDataException("The saved workspace name does not match its folder.");
-        return stored;
-    }
-
-    // Just after the marker appears, a concurrent launch or a virus scanner can hold it open for a
-    // moment, and reading it then fails with a sharing violation.
-    private static string ReadMarker(string marker)
-    {
-        for (int attempt = 0; ; attempt++)
-        {
-            try { return File.ReadAllText(marker); }
-            catch (IOException) when (attempt < 20) { Thread.Sleep(25); }
-        }
+        catch (ArgumentException) { /* damaged: not a name */ }
+        // The folder goes by the name, so the one that led here is right.
+        SafeFile.Write(marker, workspace.Name);
+        return workspace;
     }
 
     internal static IEnumerable<string> SavedNames()

@@ -1,4 +1,5 @@
 using System.IO;
+using Agmen.Hosting;
 using Agmen.Services;
 
 namespace Agmen.Tests;
@@ -31,6 +32,21 @@ internal static class NamedWorkspaceChecks
         Parallel.For(0, 12, i => NamedWorkspaces.Remember(i % 2 == 0 ? first : alternative));
         if (NamedWorkspaces.SavedNames().Count(n => n.Equals(first.Name, StringComparison.OrdinalIgnoreCase)) != 1)
             throw new Exception("Concurrent launches created duplicate saved workspaces.");
+        // A damaged name is written again, from the one that led to its folder.
+        foreach (var damaged in new[] { "", new string('\0', 6), "Review" })
+        {
+            File.WriteAllText(Path.Combine(first.DataDir, "name.txt"), damaged);
+            if (NamedWorkspaces.Remember(alternative).Instance != first.Instance || !NamedWorkspaces.SavedNames().Contains(alternative.Name))
+                throw new Exception("A workspace with a damaged name must still open.");
+        }
+        File.WriteAllText(Path.Combine(first.DataDir, "name.txt"), first.Name);
+
+        // What the command line asks for, with folders that still mean the same in another process.
+        var requests = OpenRequest.Parse(["--workspace", "Research Notes", "--open", "sub", "--OPEN", "C:\\a b", "--open-agent", "antigravity", "C:\\c",
+            "--open-agent", "nobody", "C:\\d", "--resume", "id-1", "--open"]);
+        if (!requests.SequenceEqual([new(Path.Combine(Environment.CurrentDirectory, "sub")), new("C:\\a b"), new("C:\\c", "antigravity"), new(Resume: "id-1")]))
+            throw new Exception("The sessions asked for on the command line came out wrong: " + string.Join(", ", requests));
+
         try
         {
             AppPaths.SelectWorkspace(first.Name);

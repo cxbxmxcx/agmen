@@ -26,15 +26,7 @@ public static class RestoreService
 
     // ------------------------------------------------------ reboot recovery
 
-    public static List<Entry> LoadPending()
-    {
-        try
-        {
-            if (!File.Exists(RestorePath)) return new();
-            return JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(RestorePath)) ?? new();
-        }
-        catch (Exception) { return new(); }
-    }
+    public static List<Entry> LoadPending() => SafeFile.Load<List<Entry>>(RestorePath) ?? new();
 
     /// <summary>
     /// Persist the current live CLI session set (only when it changed).
@@ -54,7 +46,7 @@ public static class RestoreService
                 .ToList();
             var json = JsonSerializer.Serialize(entries);
             if (json == _lastWritten) return;
-            File.WriteAllText(RestorePath, json);
+            SafeFile.Write(RestorePath, json);
             _lastWritten = json;
         }
         catch (Exception) { /* best-effort */ }
@@ -285,19 +277,9 @@ public static class RestoreService
             .Select(s => new Entry(s.SessionId, s.Cwd, s.Name))
             .ToList();
         if (entries.Count == 0) return 0;
-        File.WriteAllText(SetPath, JsonSerializer.Serialize(
-            new SavedSet(DateTimeOffset.Now, entries),
-            new JsonSerializerOptions { WriteIndented = true }));
+        SafeFile.Save(SetPath, new SavedSet(DateTimeOffset.Now, entries));
         return entries.Count;
     }
 
-    public static SavedSet? LoadSet()
-    {
-        try
-        {
-            if (!File.Exists(SetPath)) return null;
-            return JsonSerializer.Deserialize<SavedSet>(File.ReadAllText(SetPath));
-        }
-        catch (Exception) { return null; }
-    }
+    public static SavedSet? LoadSet() => SafeFile.Load<SavedSet>(SetPath);
 }

@@ -250,8 +250,8 @@ public sealed class AgentMonitor
             if (_tracks.TryGetValue(tab.Id, out var existing) && existing.StartedAt > tab.StartedAt) return Task.CompletedTask;
             var track = TrackFor(tab);
             if (track.Confirmed) return Task.CompletedTask;
-            // A check is only requested for a handoff. Neither the UI nor other monitor users
-            // wait on the monitor lock while Windows checks a candidate file.
+            // Neither the UI nor other monitor users wait on the monitor lock while Windows checks
+            // a candidate file.
             return track.CodexOwnershipCheck ??= Task.Run(() =>
             {
                 try
@@ -339,6 +339,8 @@ public sealed class AgentMonitor
             t.File = t.SessionId is { } id ? FindCodexFile(id) : ClaimCodexFile(tab, t);
             if (t.File is null) return;
             t.Transcript = t.File;
+            // Codex names its session when the first turn ends, and a workspace that closes before that would lose it.
+            if (!t.Confirmed) _ = ConfirmCodexIdentityAsync(tab);
         }
         foreach (var line in ReadNewLines(t.File, ref t.Offset)) ApplyCodex(line, t);
     }

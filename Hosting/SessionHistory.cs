@@ -1,5 +1,4 @@
-using System.IO;
-using System.Text.Json;
+using Agmen.Agents;
 using Agmen.Services;
 
 namespace Agmen.Hosting;
@@ -21,7 +20,6 @@ public static class SessionHistory
 {
     private const int Limit = 300;
     private static readonly object Gate = new();
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     private static string FilePath => AppPaths.PathOf("history.json");
 
     /// <summary>Sessions went into the history or out of it.</summary>
@@ -29,16 +27,7 @@ public static class SessionHistory
 
     public static List<HistoryEntry> Load()
     {
-        lock (Gate)
-        {
-            try
-            {
-                if (File.Exists(FilePath))
-                    return JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(FilePath)) ?? new();
-            }
-            catch (Exception ex) { Log.Write($"history.json unreadable: {ex.Message}"); }
-            return new();
-        }
+        lock (Gate) return SafeFile.Load<List<HistoryEntry>>(FilePath) ?? new();
     }
 
     /// <summary>Add sessions that just closed; an older entry for the same conversation gives way to the new one.</summary>
@@ -50,7 +39,9 @@ public static class SessionHistory
             var list = Load();
             list.RemoveAll(old => closed.Any(c => Same(old, c)));
             list.InsertRange(0, closed);
-            Save(list.Take(Limit).ToList());
+            // One of an agent this version doesn't run isn't shown, so it takes no other session's place.
+            int shown = 0;
+            Save(list.Where(e => AgentProfiles.Parse(e.Agent) is null || ++shown <= Limit).ToList());
         }
         Changed?.Invoke();
     }
@@ -75,12 +66,7 @@ public static class SessionHistory
 
     private static void Save(List<HistoryEntry> list)
     {
-        try
-        {
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(list, Options));
-            File.Move(tmp, FilePath, overwrite: true);
-        }
+        try { SafeFile.Save(FilePath, list, backup: true); }
         catch (Exception ex) { Log.Write($"history save failed: {ex.Message}"); }
     }
 }

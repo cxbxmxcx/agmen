@@ -45,11 +45,8 @@ internal static class FlowTemplates
     internal static string Save(FlowDefinition definition)
     {
         definition.Check();
-        Directory.CreateDirectory(Folder);
         var file = FileFor(definition.Name);
-        var tmp = file + ".tmp";
-        File.WriteAllText(tmp, definition.ToJson());
-        File.Move(tmp, file, overwrite: true);
+        SafeFile.Write(file, definition.ToJson());
         return file;
     }
 

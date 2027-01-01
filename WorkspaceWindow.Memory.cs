@@ -67,12 +67,19 @@ public partial class WorkspaceWindow
                 var unread = WorkingMemory.Unread(portable, read);
                 if (unread.Trim().Length < 40) return;
                 using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(6));
-                var notes = await WorkingMemory.ObserveAsync(id, WorkingMemory.Request(WorkingMemory.Notes(id), unread, title, cwd), limit.Token);
+                MemoryNotes had, notes;
+                do
+                {
+                    had = WorkingMemory.Notes(id);
+                    notes = await WorkingMemory.ObserveAsync(id, WorkingMemory.Request(had, unread, title, cwd), limit.Token);
+                }
+                while (WorkingMemory.Notes(id) != had);   // the user changed them meanwhile: go on from theirs
                 WorkingMemory.Save(id, notes);
                 // The window may have changed the settings meanwhile: keep those.
                 var state = WorkingMemory.State(id);
                 if (!string.Equals(state.Transcript, path, StringComparison.OrdinalIgnoreCase) || state.Fixed is null)
-                    state.Fixed = WorkingMemory.FixedPart(TabById(id)?.Session?.Info.ContextTokens ?? 0, portable.Length);
+                    state.Fixed = TabById(id)?.Session?.Info.ContextTokens is > 0 and var context
+                        ? WorkingMemory.FixedPart(context, portable.Length) : null;
                 (state.Transcript, state.Read, state.Updated, state.Problem) = (path, portable.Length, DateTimeOffset.Now, null);
                 state.Updates++;
                 WorkingMemory.Save(id, state);
@@ -113,11 +120,11 @@ public partial class WorkspaceWindow
     {
         try
         {
+            Log.Write($"memory: starting {tab.Title} over: {why}");
+            await SwapAsync(tab, tab.Agent, StartOverPrompt);
             var state = WorkingMemory.State(tab.Id);
             (state.Refreshed, state.Refreshes) = (DateTimeOffset.Now, state.Refreshes + 1);
             WorkingMemory.Save(tab.Id, state);
-            Log.Write($"memory: starting {tab.Title} over: {why}");
-            await SwapAsync(tab, tab.Agent, StartOverPrompt);
             MemoryChanged?.Invoke(tab.Id);
         }
         catch (Exception ex) { Notice($"Couldn't start '{tab.Title}' over: {ex.Message}"); }

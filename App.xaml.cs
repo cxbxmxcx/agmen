@@ -35,9 +35,11 @@ public partial class App : Application
         _instanceMutex = new Mutex(true, AppPaths.InstanceName + "_Instance", out bool isFirst);
         _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, AppPaths.InstanceName + "_Show");
         _workspaceSignal = new EventWaitHandle(false, EventResetMode.AutoReset, AppPaths.InstanceName + "_Workspace");
+        var requests = OpenRequest.Parse(e.Args);
         if (!isFirst)
         {
-            (wantsWorkspace ? _workspaceSignal : _showSignal).Set();
+            if (requests.Count > 0) SessionTransfer.Post(AppPaths.DataDir, new(TransferNote.Open, AppPaths.WorkspaceName, Requests: requests));
+            (wantsWorkspace || requests.Count > 0 ? _workspaceSignal : _showSignal).Set();
             Shutdown();
             return;
         }
@@ -173,47 +175,13 @@ public partial class App : Application
         SessionEnding += (_, _) => _workspace?.SaveNow();
 
         int restored = _workspace.RestoreSavedTabs();
-        bool opened = OpenFromArgs(e.Args);
+        _workspace.Open(requests);
         // The first time Agmen runs there is nothing to restore, so show where sessions start.
-        if (!AppPaths.IsDefaultWorkspace || restored > 0 || opened || wantsWorkspace || WorkspaceStore.FirstRun) _workspace.ShowWorkspace();
+        if (!AppPaths.IsDefaultWorkspace || restored > 0 || requests.Count > 0 || wantsWorkspace || WorkspaceStore.FirstRun) _workspace.ShowWorkspace();
         if (AppPaths.IsDefaultWorkspace && !wantsWorkspace) _window.ShowPanel();
     }
 
     private static string TrayText(string text) => text.Length <= 63 ? text : text[..62] + "…";
-
-    /// <summary>
-    /// Command line: <c>--open &lt;folder&gt;</c> starts a new session there, and
-    /// <c>--resume &lt;session id&gt;</c> reopens a conversation. Both can repeat.
-    /// <c>--open-agent &lt;agent&gt; &lt;folder&gt;</c> starts a session of another agent: codex or antigravity.
-    /// </summary>
-    private bool OpenFromArgs(string[] args)
-    {
-        bool any = false;
-        for (int i = 0; i < args.Length; i++)
-        {
-            bool hasValue = i + 1 < args.Length;
-            switch (args[i])
-            {
-                case "--open" when hasValue:
-                    any |= _workspace!.OpenNew(args[i + 1]) is not null;
-                    break;
-                case "--open-agent" when i + 2 < args.Length:
-                    if (AgentProfiles.Parse(args[i + 1]) is { } agent)
-                        any |= _workspace!.OpenNew(args[i + 2], agent: agent) is not null;
-                    else Log.Write($"--open-agent {args[i + 1]}: not an agent Agmen runs");
-                    break;
-                case "--resume" when hasValue:
-                    if (RestoreService.FindSession(args[i + 1]) is { } entry)
-                    {
-                        _workspace!.OpenResume(new[] { entry });
-                        any = true;
-                    }
-                    else Log.Write($"--resume {args[i + 1]}: no transcript found");
-                    break;
-            }
-        }
-        return any;
-    }
 
     private void OnAttention(HostedTab tab, string kind)
     {

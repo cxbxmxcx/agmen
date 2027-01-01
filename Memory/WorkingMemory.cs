@@ -45,27 +45,22 @@ public static class WorkingMemory
     public const string Model = "claude-opus-5-5", Effort = "medium";
     // About 25,000 tokens of new turns at a time: the start and the latest, when a stretch is longer.
     internal const int MostRead = 100_000, HeadRead = 25_000;
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     private static string Folder(Guid tab) => Path.Combine(AppPaths.PathOf("memory"), tab.ToString("N"));
     private static string WorkingPath(Guid tab) => Path.Combine(Folder(tab), "working.md");
     private static string LessonsPath(Guid tab) => Path.Combine(Folder(tab), "lessons.md");
     private static string StatePath(Guid tab) => Path.Combine(Folder(tab), "state.json");
 
-    public static MemoryState State(Guid tab)
-    {
-        try { return JsonSerializer.Deserialize<MemoryState>(File.ReadAllText(StatePath(tab))) ?? new(); }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return new(); }
-    }
+    public static MemoryState State(Guid tab) => SafeFile.Load<MemoryState>(StatePath(tab)) ?? new();
 
-    public static void Save(Guid tab, MemoryState state) => WriteAtomic(StatePath(tab), JsonSerializer.Serialize(state, Options));
+    public static void Save(Guid tab, MemoryState state) => SafeFile.Save(StatePath(tab), state);
 
     public static MemoryNotes Notes(Guid tab) => new(ReadOrEmpty(WorkingPath(tab)), ReadOrEmpty(LessonsPath(tab)));
 
     public static void Save(Guid tab, MemoryNotes notes)
     {
-        WriteAtomic(WorkingPath(tab), notes.Working.Trim() + "\n");
-        WriteAtomic(LessonsPath(tab), notes.Lessons.Trim() + "\n");
+        SafeFile.Write(WorkingPath(tab), notes.Working.Trim() + "\n");
+        SafeFile.Write(LessonsPath(tab), notes.Lessons.Trim() + "\n");
     }
 
     public static bool Exists(Guid tab) => File.Exists(StatePath(tab));
@@ -212,13 +207,5 @@ public static class WorkingMemory
     {
         try { return File.ReadAllText(path); }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return ""; }
-    }
-
-    private static void WriteAtomic(string path, string text)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        File.WriteAllText(temporary, text);
-        File.Move(temporary, path, overwrite: true);
     }
 }

@@ -49,9 +49,22 @@ public partial class WorkspaceWindow
         _mailBusy = true;
         try
         {
-            foreach (var note in SessionTransfer.Take(AppPaths.DataDir))
+            foreach (var (file, note) in SessionTransfer.Waiting(AppPaths.DataDir))
             {
-                if (note.Kind == TransferNote.Arrive) Receive(note);
+                if (note.Kind == TransferNote.Arrive)
+                {
+                    try { Receive(note); }
+                    catch (Exception ex)
+                    {
+                        SessionTransfer.PutAside(file, ex);
+                        continue;
+                    }
+                    // Only the note has these sessions until they are saved here.
+                    if (SaveNow()) File.Delete(file);
+                    continue;
+                }
+                File.Delete(file);   // a request: once, whatever comes of it
+                if (note.Kind == TransferNote.Open) Open(note.Requests ?? []);
                 else if (note.Kind == TransferNote.Send && note.To is { } to)
                 {
                     if (_tabs.FirstOrDefault(t => t.Id == note.Tab) is { } tab) await TransferAsync(tab, to, note.Copy, open: false);
@@ -98,24 +111,35 @@ public partial class WorkspaceWindow
     {
         if (MoveBlockReason(tab) is { } reason) throw new InvalidOperationException(reason);
         var branch = DescendantsOf(tab).Prepend(tab).ToList();
-        foreach (var t in branch) t.LearnSessionId();
+        foreach (var t in branch)
+        {
+            t.LearnSessionId();
+            await BindCodexSessionAsync(t);
+        }
         // As they are now: those that run resume there.
         var saved = SessionTransfer.Branch(branch.Select(SavedOf).ToList());
         var flows = branch.Where(t => FlowOf(t.Id) is not null).ToDictionary(t => t.Id, t => FlowOf(t.Id)!);
 
         Notice($"Moving '{tab.Title}' to {target.Name}…");
-        var stops = await Task.WhenAll(branch.Where(t => t.IsRunning).Select(t => t.StopForRestartAsync(TimeSpan.FromSeconds(8))));
-        if (stops.Contains(false))
-            throw new InvalidOperationException("A session didn't stop, so it stays here. Resume it, or try again.");
-
-        var owners = WorkspaceSessions.Current;
-        foreach (var t in branch)
+        var running = branch.Where(t => t.IsRunning).ToList();
+        var stopped = await Task.WhenAll(running.Select(t => t.StopForRestartAsync(TimeSpan.FromSeconds(8))));
+        try
         {
-            if (t.SessionId is { } id) owners.Give(t.Agent, id, target.Name);
-            SessionTransfer.CopyHistory(t.HandoffId, target.DataDir);
-            Memory.WorkingMemory.CopyTo(t.Id, t.Id, target.DataDir);
+            if (stopped.Contains(false)) throw new InvalidOperationException("A session didn't stop. Check it, then try again.");
+            foreach (var t in branch)
+            {
+                SessionTransfer.CopyHistory(t.HandoffId, target.DataDir);
+                Memory.WorkingMemory.CopyTo(t.Id, t.Id, target.DataDir);
+            }
+            SessionTransfer.HandOver(new(TransferNote.Arrive, AppPaths.WorkspaceName, saved, flows.Count > 0 ? flows : null),
+                WorkspaceSessions.Current, WorkspaceSessions.Of(target), target.DataDir);
         }
-        SessionTransfer.Post(target.DataDir, new(TransferNote.Arrive, AppPaths.WorkspaceName, saved, flows.Count > 0 ? flows : null));
+        catch
+        {
+            // They stay here, so they go on here.
+            foreach (var (t, _) in running.Zip(stopped).Where(s => s.Second)) StartTab(t);
+            throw;
+        }
 
         int index = _tabs.IndexOf(tab);
         foreach (var t in Enumerable.Reverse(branch))
@@ -136,11 +160,7 @@ public partial class WorkspaceWindow
 
     private async Task CopyToAsync(HostedTab tab, WorkspaceIdentity target)
     {
-        if (tab.Agent == AgentKind.Codex && tab.IsRunning && tab.SessionId == null)
-        {
-            await Agents.ConfirmCodexIdentityAsync(tab.AgentRef());
-            tab.BindConfirmedSession(Agents.StateOf(tab.Id));
-        }
+        await BindCodexSessionAsync(tab);
         var inherited = tab.HandoffId;
         var path = HandoffTranscript(tab);
         var history = await Task.Run(() => ConversationHistory.Capture(inherited, tab.Agent, path))
@@ -186,7 +206,6 @@ public partial class WorkspaceWindow
         RefreshTree();
         Select(arrived[0]);
         UpdateChrome();
-        SaveNow();
         Log.Write($"transfer: {arrived.Count} sessions arrived from {note.From}");
         Notice($"'{arrived[0].Title}'{(arrived.Count > 1 ? $" and the {arrived.Count - 1} under it" : "")} came over from {note.From}.");
     }

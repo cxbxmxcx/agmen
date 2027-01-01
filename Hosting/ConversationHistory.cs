@@ -48,6 +48,7 @@ public static class ConversationHistory
                 if (output.Length == HeaderSize) return inherited;
                 if (prefixLength + (output.Length - HeaderSize) / 2 > int.MaxValue)
                     throw new IOException("Handoff history exceeds the supported character offset range.");
+                output.Flush(flushToDisk: true);
             }
             File.Move(temporary, SnapshotPath(id));
             return id;

@@ -61,9 +61,18 @@ public partial class WorkspaceWindow
         destination.Category = source.Category;
         destination.Note = source.Note;
         destination.RepliedToParent = source.RepliedToParent;
+        destination.PluginRole = source.PluginRole;
         (destination.FlowHost, destination.FlowNode, destination.FlowPass) = (source.FlowHost, source.FlowNode, source.FlowPass);
         (destination.ShowsSide, destination.SideIsFlow, destination.ShowsBoth) = (source.ShowsSide, source.SideIsFlow, source.ShowsBoth);
         destination.RoleLine = source.RoleLine;
+    }
+
+    /// <summary>Codex names its conversation once a turn ends. Before that, look which one its process writes.</summary>
+    private async Task BindCodexSessionAsync(HostedTab tab)
+    {
+        if (tab.Agent != AgentKind.Codex || !tab.IsRunning || tab.SessionId != null) return;
+        await Agents.ConfirmCodexIdentityAsync(tab.AgentRef());
+        tab.BindConfirmedSession(Agents.StateOf(tab.Id));
     }
 
     // A fork can capture a running turn, including the turn that calls spawn_child. A switch
@@ -73,13 +82,9 @@ public partial class WorkspaceWindow
     {
         RequireSource();
         var started = source.StartedAt;
-        if (source.Agent == AgentKind.Codex && source.IsRunning && source.SessionId == null)
-        {
-            await Agents.ConfirmCodexIdentityAsync(source.AgentRef());
-            RequireSource();
-            if (started != source.StartedAt) throw new InvalidOperationException("The source session restarted. Try again.");
-            source.BindConfirmedSession(Agents.StateOf(source.Id));
-        }
+        await BindCodexSessionAsync(source);
+        RequireSource();
+        if (started != source.StartedAt) throw new InvalidOperationException("The source session restarted. Try again.");
         bool ended = source.IsEnded;
         var session = source.SessionId;
         var inherited = source.HandoffId;

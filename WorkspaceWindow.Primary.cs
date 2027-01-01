@@ -89,7 +89,7 @@ public partial class WorkspaceWindow
         Select(tab);
         StartTab(tab);
         ShowWorkspace();
-        if (closed is not null) SessionHistory.Forget([closed]);
+        if (closed is not null && SaveNow()) SessionHistory.Forget([closed]);
         Log.Write(previous is null ? $"primary: started as {name}" : $"primary: resuming {name} conversation {previous}");
     }
 

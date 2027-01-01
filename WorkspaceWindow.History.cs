@@ -166,7 +166,7 @@ public partial class WorkspaceWindow
             first ??= tab;
             reopened.Add(e);
         }
-        SessionHistory.Forget(reopened);
+        if (reopened.Count > 0 && SaveNow()) SessionHistory.Forget(reopened);
         // Selecting it leaves the History tab, so the reopened session is what shows, ready to type into.
         if (first is not null) Select(first);
     }

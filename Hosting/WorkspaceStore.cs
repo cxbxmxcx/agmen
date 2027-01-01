@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text.Json;
 using Agmen.Agents;
 using Agmen.Services;
 
@@ -75,7 +74,6 @@ public sealed class WorkspaceState
 
 public static class WorkspaceStore
 {
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     private static string FilePath => AppPaths.PathOf("workspace.json");
 
     /// <summary>True when this copy of Agmen has never saved a workspace: the first time it runs.</summary>
@@ -83,30 +81,22 @@ public static class WorkspaceStore
 
     public static WorkspaceState Load()
     {
-        try
-        {
-            FirstRun = !File.Exists(FilePath);
-            if (!FirstRun)
-                return JsonSerializer.Deserialize<WorkspaceState>(File.ReadAllText(FilePath)) ?? new();
-        }
-        catch (Exception ex)
-        {
-            // Keep the unreadable file for inspection instead of overwriting it with an empty workspace.
-            Log.Write($"workspace.json unreadable, starting empty: {ex.Message}");
-            try { File.Move(FilePath, FilePath + ".corrupt", overwrite: true); } catch (Exception) { /* best effort */ }
-        }
-        return new();
+        FirstRun = !File.Exists(FilePath);
+        return SafeFile.Load<WorkspaceState>(FilePath) ?? new();
     }
 
-    /// <summary>Write a temp file and swap it in, so a crash mid-save never leaves a half-written workspace.</summary>
-    public static void Save(WorkspaceState state)
+    /// <summary>Returns whether the workspace was saved.</summary>
+    public static bool Save(WorkspaceState state)
     {
         try
         {
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(state, Options));
-            File.Move(tmp, FilePath, overwrite: true);
+            SafeFile.Save(FilePath, state, backup: true);
+            return true;
         }
-        catch (Exception ex) { Log.Write($"workspace save failed: {ex.Message}"); }
+        catch (Exception ex)
+        {
+            Log.Write($"workspace save failed: {ex.Message}");
+            return false;
+        }
     }
 }

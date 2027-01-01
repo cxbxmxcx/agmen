@@ -24,7 +24,6 @@ internal static class Updater
     internal const string Repository = "cxbxmxcx/agmen";
     private const string SetupName = "Agmen-Setup-x64.exe";
     private static readonly TimeSpan CheckEvery = TimeSpan.FromHours(6);
-    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
     /// <summary>Per user, shared by every workspace: the downloaded installer, settings and restart records.</summary>
     internal static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Agmen", "updates");
@@ -308,23 +307,9 @@ internal static class Updater
 
     private static string Quote(string text) => "'" + text.Replace("'", "''") + "'";
 
-    private static T? Read<T>(string name) where T : class
-    {
-        try
-        {
-            var path = Path.Combine(Folder, name);
-            return File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path)) : null;
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return null; }
-    }
+    private static T? Read<T>(string name) where T : class => SafeFile.Load<T>(Path.Combine(Folder, name));
 
-    private static void Write<T>(string name, T value)
-    {
-        Directory.CreateDirectory(Folder);
-        var path = Path.Combine(Folder, name);
-        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(value, Indented));
-        File.Move(path + ".tmp", path, overwrite: true);
-    }
+    private static void Write<T>(string name, T value) => SafeFile.Save(Path.Combine(Folder, name), value);
 
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

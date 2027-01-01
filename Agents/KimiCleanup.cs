@@ -97,6 +97,6 @@ internal static class KimiCleanup
             && (range.Start == lines.Count || lines[range.Start].Trim().Length == 0))
             lines.RemoveAt(range.Start - 1);
         AgentConnect.BackUp(path);
-        AgentConnect.WriteText(path, string.Join("\n", lines).TrimEnd('\n') + "\n");
+        SafeFile.Write(path, string.Join("\n", lines).TrimEnd('\n') + "\n");
     }
 }

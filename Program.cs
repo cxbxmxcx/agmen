@@ -26,11 +26,15 @@ public static class Program
         try { AppPaths.SelectWorkspace(NamedWorkspaces.RequestedName(args)); }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"Could not open the workspace. {ex.Message}");
+            Tell($"Agmen can't open the workspace. {ex.Message}");
             return 1;
         }
         return RunApp();
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Tell(string problem) =>
+        System.Windows.Forms.MessageBox.Show(problem, "Agmen", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
 
     // Kept separate so the MCP server process never loads WPF.
     [MethodImpl(MethodImplOptions.NoInlining)]

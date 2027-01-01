@@ -376,26 +376,10 @@ public static class PluginCatalog
         id is null ? null : All().FirstOrDefault(p => p.Plugin?.Id.Equals(id, StringComparison.OrdinalIgnoreCase) == true)?.Plugin;
 
     /// <summary>The folders listed in plugins.json.</summary>
-    internal static List<string> InPlace()
-    {
-        try
-        {
-            return File.Exists(ListFile)
-                ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(ListFile))?.Where(f => !string.IsNullOrWhiteSpace(f)).ToList() ?? []
-                : [];
-        }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
-        {
-            Log.Write($"plugin: can't read {ListFile}: {e.Message}");
-            return [];
-        }
-    }
+    internal static List<string> InPlace() =>
+        SafeFile.Load<List<string>>(ListFile)?.Where(f => !string.IsNullOrWhiteSpace(f)).ToList() ?? [];
 
-    private static void SaveInPlace(List<string> folders)
-    {
-        Directory.CreateDirectory(AppPaths.DataDir);
-        File.WriteAllText(ListFile, JsonSerializer.Serialize(folders, new JsonSerializerOptions { WriteIndented = true }));
-    }
+    private static void SaveInPlace(List<string> folders) => SafeFile.Save(ListFile, folders, backup: true);
 
     private static bool SameFolder(string a, string b) =>
         Path.GetFullPath(a).TrimEnd('\\').Equals(Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);

@@ -164,6 +164,20 @@ public partial class WorkspaceWindow : Window
         return tab;
     }
 
+    /// <summary>Open what a start of Agmen asked for on its command line.</summary>
+    internal void Open(IReadOnlyList<OpenRequest> requests)
+    {
+        foreach (var request in requests)
+        {
+            if (request.Folder is { } folder) OpenNew(folder, agent: AgentProfiles.Parse(request.Agent) ?? AgentKind.Claude);
+            else if (request.Resume is { } id)
+            {
+                if (RestoreService.FindSession(id) is { } entry) OpenResume([entry]);
+                else Notice($"There's no Claude Code conversation with the id {id}.");
+            }
+        }
+    }
+
     /// <summary>Resume a Codex or Antigravity conversation in a new tab.</summary>
     public HostedTab? OpenResumed(AgentKind agent, string cwd, string sessionId, bool select = true)
     {
@@ -317,13 +331,15 @@ public partial class WorkspaceWindow : Window
         if (unsupported.Count == 0) return;
         SessionHistory.Record(unsupported.Where(t => t.SessionId is not null || t.HandoffId.HasValue)
             .Select(t => new HistoryEntry(t.Id, t.Agent!, t.Cwd, t.SessionId ?? "", t.Title ?? "", DateTimeOffset.Now,
-                                          t.ParentId, null, t.Category, t.Note, t.HandoffId, t.IsPrimary)).ToList());
+                                          t.ParentId, TitleOf(t.ParentId), t.Category, t.Note, t.HandoffId, t.IsPrimary)).ToList());
         foreach (var t in unsupported) Log.Write($"restore: this version doesn't run {t.Agent}, so its session {t.SessionId} in {t.Cwd} stays closed");
         var agents = string.Join(" or ", unsupported.Select(t => AgentProfiles.Retired(t.Agent) ?? t.Agent).Distinct());
         var names = string.Join(", ", unsupported.Select(t => t.IsPrimary ? "the primary" : $"'{t.Title}'"));
         var text = $"This version of Agmen doesn't run {agents}, so {names} stayed closed. {agents} still has the conversation{(unsupported.Count == 1 ? "" : "s")}.";
         Notice(text);
         BackgroundNotice?.Invoke(text);
+
+        string? TitleOf(Guid? id) => TabById(id ?? Guid.Empty)?.Title ?? unsupported.FirstOrDefault(t => t.Id == id)?.Title;
     }
 
     /// <summary>
@@ -1276,8 +1292,8 @@ public partial class WorkspaceWindow : Window
         _saveTimer.Start();
     }
 
-    /// <summary>Write the workspace now. Also used when Windows is logging off.</summary>
-    public void SaveNow()
+    /// <summary>Write the workspace now. Also used when Windows is logging off. Returns whether it was saved.</summary>
+    public bool SaveNow()
     {
         _saveTimer.Stop();
         LearnSessionIds();
@@ -1290,7 +1306,7 @@ public partial class WorkspaceWindow : Window
         }
         _state.Selected = (SelectedTab ?? _beforeHistory)?.Id;
         _state.Bounds = CaptureBounds();
-        WorkspaceStore.Save(_state);
+        return WorkspaceStore.Save(_state);
     }
 
     private static SavedTab SavedOf(HostedTab t) => new(

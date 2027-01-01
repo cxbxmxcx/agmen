@@ -141,7 +141,7 @@ public static class AgentConnect
             {
                 if (Current != State.Connected) return;
                 name = AgentGuide.AgentName;
-                if (File.ReadAllText(AgentFile) != AgentGuide.AntigravityAgent()) WriteText(AgentFile, AgentGuide.AntigravityAgent());
+                SafeFile.Write(AgentFile, AgentGuide.AntigravityAgent());
             });
         }
         catch (Exception ex) { Log.Write($"connect: couldn't update {AgentFile}: {ex.Message}"); }
@@ -189,7 +189,7 @@ public static class AgentConnect
             var allow = ArrayAt(ObjectAt(root, "permissions"), "allow");
             if (!allow.Any(IsAgmenGrant)) allow.Add(AntigravityGrant);
         });
-        WriteText(AgentFile, AgentGuide.AntigravityAgent());
+        SafeFile.Write(AgentFile, AgentGuide.AntigravityAgent());
         Log.Write($"connect: Antigravity now uses {ToolServer.Exe}");
     });
 
@@ -316,7 +316,7 @@ public static class AgentConnect
             Log.Write("connect: Antigravity servers "
                       + string.Join(", ", changes.Select(c => (c.Value is null ? "-" : "+") + c.Key)));
         }
-        if (records.ToJsonString() != before) WriteText(SharedRecordFile, records.ToJsonString(Indented) + "\n");
+        if (records.ToJsonString() != before) SafeFile.Write(SharedRecordFile, records.ToJsonString(Indented) + "\n");
 
         bool Declined(string name) => declined.Any(d => d is JsonValue v && v.TryGetValue<string>(out var s) && s == name);
     }
@@ -336,7 +336,7 @@ public static class AgentConnect
                     if (root["mcpServers"] is JsonObject all) foreach (var name in ours) all.Remove(name);
                 });
         }
-        if (records.Remove(recordKey)) WriteText(recordFile, records.ToJsonString(Indented) + "\n");
+        if (records.Remove(recordKey)) SafeFile.Write(recordFile, records.ToJsonString(Indented) + "\n");
     }
 
     // ------------------------------------------------------------ JSON config files
@@ -347,21 +347,13 @@ public static class AgentConnect
         var root = Read(path) ?? new JsonObject();
         BackUp(path);
         change(root);
-        WriteText(path, root.ToJsonString(Indented) + "\n");
+        SafeFile.Write(path, root.ToJsonString(Indented) + "\n");
     }
 
     /// <summary>Keep the file as it was before Agmen first changed it.</summary>
     internal static void BackUp(string path)
     {
         if (File.Exists(path) && !File.Exists(path + ".agmen-backup")) File.Copy(path, path + ".agmen-backup");
-    }
-
-    internal static void WriteText(string path, string text)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var tmp = path + ".agmen-tmp";
-        File.WriteAllText(tmp, text);
-        File.Move(tmp, path, overwrite: true);
     }
 
     /// <summary>The object under a key, added when missing. A node can have only one parent, so an existing one is never set again.</summary>

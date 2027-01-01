@@ -11,6 +11,9 @@ namespace Agmen.Hosting;
 internal sealed class WorkspaceSessions(string familyDirectory, string workspace, bool isDefault)
 {
     internal static WorkspaceSessions Current => new(AppPaths.FamilyDir, AppPaths.WorkspaceName, AppPaths.IsDefaultWorkspace);
+    internal static WorkspaceSessions Of(WorkspaceIdentity workspace) => new(workspace.FamilyDir, workspace.Name, workspace.IsDefault);
+
+    internal string Name => workspace;
 
     internal bool Visible(AgentKind agent, string sessionId)
     {
@@ -30,15 +33,7 @@ internal sealed class WorkspaceSessions(string familyDirectory, string workspace
         string? owner = Owner(path);
         if (owner == null)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                File.WriteAllText(temp, workspace);
-                try { File.Move(temp, path); }
-                catch (IOException) when (File.Exists(path)) { /* a concurrent launch published its claim */ }
-            }
-            finally { File.Delete(temp); }
+            SafeFile.Create(path, workspace);   // a concurrent launch may claim it first
             owner = Owner(path);
         }
         if (!string.Equals(owner, workspace, StringComparison.OrdinalIgnoreCase))
@@ -52,14 +47,7 @@ internal sealed class WorkspaceSessions(string familyDirectory, string workspace
         string? owner = Owner(path);
         if (owner is not null && !string.Equals(owner, workspace, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"This conversation belongs to the '{owner}' workspace.");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(temp, to);
-            File.Move(temp, path, overwrite: true);
-        }
-        finally { File.Delete(temp); }
+        SafeFile.Write(path, to);
     }
 
     private string Record(AgentKind agent, string id)
@@ -70,7 +58,13 @@ internal sealed class WorkspaceSessions(string familyDirectory, string workspace
 
     private static string? Owner(string path)
     {
-        try { return File.ReadAllText(path); }
+        try
+        {
+            var name = SafeFile.Read(path);
+            if (name.Length > 0 && !name.Any(char.IsControl)) return name;
+            File.Delete(path);   // damaged, so it names nobody
+            return null;
+        }
         catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
     }

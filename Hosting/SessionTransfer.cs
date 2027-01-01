@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using Agmen.Agents;
 using Agmen.Flows;
 using Agmen.Services;
 
@@ -9,12 +10,14 @@ namespace Agmen.Hosting;
 /// A note one workspace leaves in another's mailbox. <c>arrive</c> brings sessions in, as they were
 /// saved, with the workflows they hold. <c>send</c> asks the workspace that has <see cref="Tab"/> to
 /// move it, or copy it when <see cref="Copy"/> is set, to <see cref="To"/>: a session dropped on
-/// another workspace's window.
+/// another workspace's window. <c>open</c> comes from a second start of this workspace, and holds
+/// the sessions its command line asks for.
 /// </summary>
 public sealed record TransferNote(string Kind, string From, List<SavedTab>? Tabs = null,
-                                  Dictionary<Guid, FlowState>? Flows = null, Guid? Tab = null, string? To = null, bool Copy = false)
+                                  Dictionary<Guid, FlowState>? Flows = null, Guid? Tab = null, string? To = null, bool Copy = false,
+                                  List<OpenRequest>? Requests = null)
 {
-    public const string Arrive = "arrive", Send = "send";
+    public const string Arrive = "arrive", Send = "send", Open = "open";
 }
 
 /// <summary>
@@ -25,43 +28,57 @@ public sealed record TransferNote(string Kind, string From, List<SavedTab>? Tabs
 internal static class SessionTransfer
 {
     private const string MailboxName = "mailbox";
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     internal static string Mailbox(string dataDir) => Path.Combine(dataDir, MailboxName);
 
     /// <summary>Leave a note for another workspace, all at once so it never reads half of one.</summary>
-    internal static void Post(string dataDir, TransferNote note)
+    internal static void Post(string dataDir, TransferNote note) =>
+        SafeFile.Save(Path.Combine(Mailbox(dataDir), $"{DateTime.UtcNow:yyyyMMddTHHmmssfff}-{Guid.NewGuid():N}.json"), note);
+
+    /// <summary>
+    /// Pass the conversations of a note's sessions to another workspace and leave it the note. When
+    /// that fails they stay with this one, as nobody else knows of them.
+    /// </summary>
+    internal static void HandOver(TransferNote note, WorkspaceSessions from, WorkspaceSessions to, string toDataDir)
     {
-        var folder = Mailbox(dataDir);
-        Directory.CreateDirectory(folder);
-        var name = $"{DateTime.UtcNow:yyyyMMddTHHmmssfff}-{Guid.NewGuid():N}";
-        var temporary = Path.Combine(folder, name + ".tmp");
-        File.WriteAllText(temporary, JsonSerializer.Serialize(note, Options));
-        File.Move(temporary, Path.Combine(folder, name + ".json"));
+        var given = new List<(AgentKind Agent, string Id)>();
+        try
+        {
+            foreach (var tab in note.Tabs ?? [])
+            {
+                if (tab.SessionId is not { } id || AgentProfiles.OfSaved(tab.Agent) is not { } agent) continue;
+                from.Give(agent, id, to.Name);
+                given.Add((agent, id));
+            }
+            Post(toDataDir, note);
+        }
+        catch
+        {
+            foreach (var (agent, id) in given) to.Give(agent, id, from.Name);
+            throw;
+        }
     }
 
-    /// <summary>The notes waiting in this workspace's mailbox, oldest first. Each is taken out as it's read.</summary>
-    internal static List<TransferNote> Take(string dataDir)
+    /// <summary>The notes waiting in this workspace's mailbox, oldest first. Each waits until its file is deleted.</summary>
+    internal static List<(string File, TransferNote Note)> Waiting(string dataDir)
     {
-        var notes = new List<TransferNote>();
+        var notes = new List<(string, TransferNote)>();
         var folder = Mailbox(dataDir);
         if (!Directory.Exists(folder)) return notes;
         foreach (var file in Directory.EnumerateFiles(folder, "*.json").Order(StringComparer.Ordinal))
         {
-            try
-            {
-                var note = JsonSerializer.Deserialize<TransferNote>(File.ReadAllText(file));
-                File.Delete(file);
-                if (note is not null) notes.Add(note);
-            }
-            catch (IOException) { /* still being written or held by a scanner: next time */ }
-            catch (JsonException ex)
-            {
-                Log.Write($"transfer: unreadable note {Path.GetFileName(file)}: {ex.Message}");
-                try { File.Move(file, file + ".bad", overwrite: true); } catch (IOException) { }
-            }
+            try { notes.Add((file, JsonSerializer.Deserialize<TransferNote>(File.ReadAllText(file)) ?? throw new JsonException("it's empty"))); }
+            catch (IOException) { /* held by a scanner: next time */ }
+            catch (JsonException ex) { PutAside(file, ex); }
         }
         return notes;
+    }
+
+    /// <summary>Keep a note that can't be followed, out of the way of the others.</summary>
+    internal static void PutAside(string file, Exception problem)
+    {
+        Log.Write($"transfer: can't follow the note {Path.GetFileName(file)}: {problem.Message}");
+        try { File.Move(file, file + ".bad", overwrite: true); } catch (IOException) { /* next time */ }
     }
 
     /// <summary>
@@ -76,7 +93,9 @@ internal static class SessionTransfer
         foreach (var file in ConversationHistory.FilesOf(id))
         {
             var copy = Path.Combine(target, Path.GetFileName(file));
-            if (!File.Exists(copy)) File.Copy(file, copy);
+            if (File.Exists(copy)) continue;
+            File.Copy(file, copy + ".tmp", overwrite: true);
+            File.Move(copy + ".tmp", copy, overwrite: true);
         }
     }
 
