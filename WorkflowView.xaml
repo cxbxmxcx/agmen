@@ -29,7 +29,7 @@
             </Setter>
         </Style>
     </UserControl.Resources>
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" ScrollChanged="OnScrollChanged">
         <StackPanel x:Name="Body" Margin="24,18,24,24"/>
     </ScrollViewer>
 </UserControl>

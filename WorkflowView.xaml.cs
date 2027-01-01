@@ -48,6 +48,12 @@ public partial class WorkflowView : UserControl
         ws.WorkflowChanged += () => { if (IsVisible) Reload(); };
     }
 
+    /// <summary>The board's columns share the width, so a window that got wider or narrower draws it again.</summary>
+    private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.ViewportWidthChange != 0 && IsVisible) Reload();
+    }
+
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
@@ -85,8 +91,12 @@ public partial class WorkflowView : UserControl
     private UIElement Board(WorkspacePlugin plugin, WorkflowRun run)
     {
         var grid = new Grid { Margin = new Thickness(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
-        foreach (var _ in run.Lanes) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(210) });
+        // The sessions share the width there is, so a bake-off of three fits beside its primary without scrolling.
+        const double stages = 160;
+        var room = (Scroller.ViewportWidth - Body.Margin.Left - Body.Margin.Right - stages) / Math.Max(1, run.Lanes.Count);
+        var width = Math.Clamp(Math.Floor(room), 170, 230);
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(stages) });
+        foreach (var _ in run.Lanes) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
         grid.RowDefinitions.Add(new RowDefinition());
         for (int c = 0; c < run.Lanes.Count; c++) Place(grid, LaneHeader(plugin, run, run.Lanes[c]), 0, c + 1);
 
@@ -100,9 +110,10 @@ public partial class WorkflowView : UserControl
             for (int c = 0; c < run.Lanes.Count; c++)
             {
                 var lane = run.Lanes[c];
-                bool ownStage = stage.Role is { } role ? lane.Role == role : !stage.Approval && lane.Role == "primary";
+                bool open = lane.Role == "primary" || _ws!.IsOpen(lane.TabId);
+                bool ownStage = open && (stage.Role is { } role ? lane.Role == role : !stage.Approval && lane.Role == "primary");
                 var chosen = stage.Choose && run.Approvals.TryGetValue(stage.Id, out var approval) && approval.Choice == lane.Name;
-                Place(grid, stage.Approval ? Choice(chosen) : Cell(stage, lane, isCurrent, ownStage), r + 1, c + 1);
+                Place(grid, stage.Approval ? Choice(chosen) : Cell(stage, lane, isCurrent, ownStage, open), r + 1, c + 1);
             }
         }
         return grid;
@@ -166,7 +177,7 @@ public partial class WorkflowView : UserControl
                 else
                 {
                     panel.Children.Add(Text("Whose result?", 11, Working, margin: new Thickness(0, 4, 0, 0)));
-                    foreach (var lane in run.Lanes.Where(l => l.Role != "primary"))
+                    foreach (var lane in Workflow.Choices(run, _ws!.IsOpen))
                         panel.Children.Add(Action(lane.Name, () => _ws!.ApproveStage(stage.Id, lane.Name)));
                 }
             }
@@ -176,7 +187,7 @@ public partial class WorkflowView : UserControl
         return Box(panel, current ? CardCurrent : Card);
     }
 
-    private static UIElement Cell(PluginStage stage, WorkflowLane lane, bool current, bool own)
+    private static UIElement Cell(PluginStage stage, WorkflowLane lane, bool current, bool own, bool open)
     {
         var panel = new StackPanel();
         if (lane.Reports.TryGetValue(stage.Id, out var report))
@@ -185,6 +196,7 @@ public partial class WorkflowView : UserControl
             {
                 "done" => ("✓ done", Done),
                 "failed" => ("✕ failed", Failed),
+                _ when !open => ("– closed", Secondary),
                 "blocked" => ("■ blocked", Blocked),
                 _ => ("● working", Working),
             };

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Agmen.Services;
@@ -25,7 +26,8 @@ public static class AgentConnect
     internal const string Key = "agmen";
     private static readonly string[] AntigravityEvents = { "SessionStart", "PreInvocation", "PostInvocation", "Stop" };
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+    // The files are the user's: their own entries keep their + and é, which JSON would also take as \u002B and \u00E9.
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static string McpFile => Path.Combine(Home, ".gemini", "config", "mcp_config.json");
     private static string HooksFile => Path.Combine(Home, ".gemini", "config", "hooks.json");

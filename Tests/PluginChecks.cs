@@ -43,15 +43,15 @@ internal static class PluginChecks
             var run = Workflow.Start(plugin, "Short film", now);
             try { Workflow.Advance(plugin, run, "shoot"); throw new Exception("Plugin check failed: the run went past a gate the user hadn't approved."); }
             catch (PluginError e) when (e.Message.Contains("approval")) { }
-            Check(Workflow.Describe(plugin, run).Contains("gate: The director approves the script.") && Workflow.Describe(plugin, run).Contains("needs the user's approval"),
+            Check(Workflow.Describe(plugin, run, _ => true).Contains("gate: The director approves the script.") && Workflow.Describe(plugin, run, _ => true).Contains("needs the user's approval"),
                 "workflow_status shows the gate");
             var primary = new WorkflowLane { Name = "Primary", Role = "primary" };
             run.Lanes.Add(primary);
-            Check(!Workflow.AwaitsUser(plugin, run), "a gated stage doesn't wait on the user while its work goes on");
+            Check(!Workflow.AwaitsUser(plugin, run, _ => true), "a gated stage doesn't wait on the user while its work goes on");
             Workflow.Report(plugin, run, primary, "story", "done", null, now);
-            Check(Workflow.AwaitsUser(plugin, run), "a gated stage waits on the user once its work is done");
+            Check(Workflow.AwaitsUser(plugin, run, _ => true), "a gated stage waits on the user once its work is done");
             Workflow.Approve(plugin, run, "story", null, now);
-            Check(!Workflow.AwaitsUser(plugin, run), "an approved gate no longer waits on the user");
+            Check(!Workflow.AwaitsUser(plugin, run, _ => true), "an approved gate no longer waits on the user");
             Workflow.Advance(plugin, run, "shoot");
             Check(run.Stage == "shoot", "after the user approves the gate the run moves on");
         }
@@ -249,10 +249,10 @@ internal static class PluginChecks
         Check(Workflow.Lane(run, claude.TabId, "impl-claude", "claude", "", claude.Folder) == claude && run.Lanes.Count == 2 && claude.Role == "implementer",
             "a session keeps one lane and its role");
         Workflow.Report(plugin, run, claude, "implement", "working", null, now);
-        Check(!Workflow.StageFinished(plugin, run, "implement"), "a stage isn't finished while an implementer works");
+        Check(!Workflow.StageFinished(plugin, run, "implement", _ => true), "a stage isn't finished while an implementer works");
         Workflow.Report(plugin, run, claude, "implement", "DONE", "42/42 tests", now);
         Workflow.Report(plugin, run, codex, "implement", "failed", "build broke", now);
-        Check(Workflow.StageFinished(plugin, run, "implement") && claude.Reports["implement"].State == "done", "a stage finishes once every implementer is done or failed");
+        Check(Workflow.StageFinished(plugin, run, "implement", _ => true) && claude.Reports["implement"].State == "done", "a stage finishes once every implementer is done or failed");
         try { Workflow.Report(plugin, run, claude, "implement", "maybe", null, now); throw new Exception("Plugin check failed: an unknown state was taken."); }
         catch (PluginError) { }
         try { Workflow.Report(plugin, run, claude, "deploy", "done", null, now); throw new Exception("Plugin check failed: an unknown stage was taken."); }
@@ -262,6 +262,19 @@ internal static class PluginChecks
         catch (PluginError) { }
         try { Workflow.Approve(plugin, run, "compare", null, now); throw new Exception("Plugin check failed: a stage without approval was approved."); }
         catch (PluginError) { }
+        // The user closed a session: the run goes on without it, and what it had finished still counts.
+        var agy = Workflow.Lane(run, Guid.NewGuid(), "impl-antigravity", "antigravity", "implementer", @"C:\r\.agmen-worktrees\antigravity");
+        bool AgyClosed(Guid tab) => tab != agy.TabId;
+        run.Stage = "implement";
+        Check(!Workflow.StageFinished(plugin, run, "implement", _ => true) && Workflow.StageFinished(plugin, run, "implement", AgyClosed), "a stage doesn't wait for a session that was closed");
+        Check(!Workflow.StageFinished(plugin, run, "review", _ => false), "a stage nobody worked on isn't finished because they closed");
+        Check(Workflow.Describe(plugin, run, _ => true).Contains("impl-antigravity (antigravity): no report yet")
+            && Workflow.Describe(plugin, run, AgyClosed).Contains("impl-antigravity (antigravity): its session was closed"), "workflow_status says who is missing at the current stage");
+        Check(Workflow.Choices(run, _ => true).Count() == 3 && Workflow.Choices(run, _ => false).Single() == claude, "only a result that exists can be chosen");
+        Workflow.Report(plugin, run, agy, "implement", "working", null, now);
+        Check(Workflow.StageFinished(plugin, run, "implement", AgyClosed) && Workflow.Describe(plugin, run, AgyClosed).Contains("working (its session was closed)"), "nor for one that had started");
+        run.Lanes.Remove(agy);
+        run.Stage = "pick";
         Workflow.Approve(plugin, run, "pick", "impl-claude", now);
         // A session that takes the name of one that has closed doesn't take its result with it.
         var second = Workflow.Lane(run, Guid.NewGuid(), "impl-claude", "claude", "implementer", claude.Folder);
@@ -274,10 +287,10 @@ internal static class PluginChecks
         Workflow.Advance(plugin, run, "land");
         Check(run.Stage == "land" && run.Approvals["pick"].Choice == "impl-claude", "after the user's choice the run moves on");
 
-        var text = Workflow.Describe(plugin, run);
+        var text = Workflow.Describe(plugin, run, _ => true);
         Check(text.Contains("Faster CSV import") && text.Contains("▶ land") && text.Contains("chose impl-claude") && text.Contains("impl-codex (codex): failed — build broke"),
             "workflow_status shows the run, the choice and each report");
-        Check(Workflow.Describe(plugin, null).Contains("start_workflow"), "workflow_status says how to start a run");
+        Check(Workflow.Describe(plugin, null, _ => true).Contains("start_workflow"), "workflow_status says how to start a run");
     }
 
     private static void Tools()

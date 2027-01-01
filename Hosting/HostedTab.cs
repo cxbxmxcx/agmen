@@ -536,7 +536,7 @@ public sealed class HostedTab : INotifyPropertyChanged
 
                 int? code = null;
                 try { code = wp.Process.ExitCode; } catch (Exception) { /* exit code unavailable */ }
-                if (_inFlight is not null) _turnReport = (_inFlight, "ended");
+                ReportOpenMessage();
                 _inFlight = null;
                 _inFlightStarted = false;
                 _deliveredAt = null;
@@ -651,6 +651,7 @@ public sealed class HostedTab : INotifyPropertyChanged
 
     private void Fail(string message)
     {
+        ReportOpenMessage();
         State = TabState.Failed;
         StateNote = message;
         Raise(string.Empty);
@@ -963,7 +964,19 @@ public sealed class HostedTab : INotifyPropertyChanged
     /// </summary>
     private static bool AtRest(string? status) => status is "idle" or "shell";
 
-    /// <summary>The message whose turn just finished, and how ("idle" or "ended"), once.</summary>
+    /// <summary>The message whose sender still waits to hear how it went: its turn is under way, or it hasn't gone in yet.</summary>
+    internal OutboxMessage? OpenMessage => _inFlight ?? _outbox.FirstOrDefault(m => m.ReportBack);
+
+    /// <summary>The open message that went in, which a restart loses. One that waits goes in after it.</summary>
+    internal OutboxMessage? MessageTakenIn => _inFlight;
+
+    /// <summary>The session is over: whoever gave it work hears that no answer comes.</summary>
+    private void ReportOpenMessage()
+    {
+        if (OpenMessage is { } open) _turnReport = (open, _inFlight is null ? "unread" : "ended");
+    }
+
+    /// <summary>The message whose turn just finished, and how ("idle", "ended", or "unread" when the session ended before it went in), once.</summary>
     public (OutboxMessage Message, string Outcome)? TakeTurnReport()
     {
         var report = _turnReport;

@@ -400,7 +400,7 @@ The **Release** workflow runs `publish.ps1` on a GitHub Windows runner. A versio
 No. It runs the CLIs you installed, signed in as you. Every session uses that agent's plan, exactly as it would in a terminal. The primary is one more session of the agent you chose for it.
 
 **Does Agmen send my code or conversations anywhere?**
-No. Agmen has no telemetry and makes no network requests. The agent CLIs talk to their own services, as they do outside Agmen.
+No. Agmen has no telemetry. Its only network requests go to GitHub, where the installed copy checks for updates and downloads them, and you can [turn that off](#updates). The agent CLIs talk to their own services, as they do outside Agmen.
 
 **Which conversations can a session read or message?**
 Each session can read its own handoff, direct its children and report to its parent. Children of the same top-level tab can exchange selected text with each other. Only the primary can list and read activity across the workspace.

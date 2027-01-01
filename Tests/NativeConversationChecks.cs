@@ -138,7 +138,33 @@ internal static class NativeConversationChecks
         Check(ws.SelectedTab == design && design.IsRunning && design.CurrentPid == originalPid && await Read(design) == designHistory,
             "A failed replacement lost the original process, selection or history.");
 
+        ClosingTellsTheParent(ws, root);
         await ForkUnderPrimary(ws, design, Read);
+    }
+
+    /// <summary>A parent hears when the user takes away a child that still has its work, and only then.</summary>
+    private static void ClosingTellsTheParent(WorkspaceWindow ws, HostedTab root)
+    {
+        var outbox = (List<OutboxMessage>)typeof(HostedTab).GetField("_outbox", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(root)!;
+        int before = outbox.Count;
+        HostedTab Child(string name, string? task)
+        {
+            var tab = WorkspaceWindow.NewChildTab(root, AgentKind.Claude, AppPaths.DataDir, name, task, null, null, null);
+            ws.AddTab(tab, false);
+            return tab;
+        }
+        ws.CloseTab(Child("idle", null));
+        Check(outbox.Count == before, "Closing a child without open work isn't news to its parent.");
+        ws.CloseTab(Child("api", "Check the API."));
+        Check(outbox.Count == before + 1 && outbox[^1].Text.StartsWith("[Agmen] The user closed api before it finished your message (\"Check the API.\")."),
+            "A parent wasn't told that the user closed its child.");
+        var moved = Child("docs", "Write the docs.");
+        ws.MoveUnder(moved, null);
+        Check(outbox[^1].Text.StartsWith("[Agmen] The user moved docs to the top level before it finished") && moved.QueuedCount == 1,
+            "A parent wasn't told that its child was moved away.");
+        ws.CloseTab(moved);
+        Check(outbox.Count == before + 2, "A child's former parent heard of it again.");
+        outbox.RemoveRange(before, 2);
     }
 
     /// <summary>

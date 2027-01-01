@@ -11,6 +11,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Agmen.Agents;
 using Agmen.Hosting;
+using Agmen.Orchestration;
 using Agmen.Models;
 using Agmen.Services;
 using Clipboard = System.Windows.Clipboard;
@@ -603,13 +604,16 @@ public partial class WorkspaceWindow : Window
         if (index > 0) await Task.Delay(index * 700);
         if (!_tabs.Contains(tab) || tab.State is not (TabState.Running or TabState.Starting)) return;
         Log.Write($"tab {tab.Title}: restarting");
+        var tellParent = NoteForParent(tab, $"The user restarted {Orchestrator.NameOf(tab)}", stays: true);
         // The conversation must not be open in the old process and the new one at once.
         if (!await tab.StopForRestartAsync(TimeSpan.FromSeconds(5)))
         {
             Notice($"Couldn't confirm '{tab.Title}' stopped. Check the session before restarting it.");
             return;
         }
-        if (_tabs.Contains(tab)) StartTab(tab);
+        if (!_tabs.Contains(tab)) return;
+        StartTab(tab);
+        tellParent?.Invoke();
     }
 
     /// <summary>
@@ -674,12 +678,16 @@ public partial class WorkspaceWindow : Window
                                           t.ParentId, ParentOf(t)?.Title, t.HasCategory ? t.Category.ToString() : null,
                                           t.HasNote ? t.Note : null, t.HandoffId, t.IsPrimary))
             .ToList();
+        var tellParent = NoteForParent(tab, $"The user closed {Orchestrator.NameOf(tab)}");
+        var parent = ParentOf(tab);
         int index = _tabs.IndexOf(tab);
         // The deepest sessions go first, so none is left without its parent even for a moment.
         foreach (var t in Enumerable.Reverse(below)) Remove(t);
         Remove(tab);
         ReorderTree();
         RefreshTree();
+        // The primary hears once: that the stage is finished without this session, or that this session is gone.
+        if (!LanesClosed(below.Prepend(tab)) || parent != Primary) tellParent?.Invoke();
         // Closing a card from the sidebar while History shows leaves History showing.
         var next = _tabs.Skip(Math.Min(index, Math.Max(0, _tabs.Count - 1))).Concat(_tabs.Reverse()).FirstOrDefault(t => !t.HiddenByCollapse);
         if (next is not null && !PageShown) Select(next);

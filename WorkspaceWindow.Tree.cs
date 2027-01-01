@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Agmen.Agents;
 using Agmen.Hosting;
+using Agmen.Orchestration;
 using Agmen.Services;
 using ContextMenu = System.Windows.Controls.ContextMenu;
 using MenuItem = System.Windows.Controls.MenuItem;
@@ -140,7 +141,10 @@ public partial class WorkspaceWindow
     public void MoveUnder(HostedTab tab, HostedTab? parent)
     {
         if (parent is not null && !CanMoveUnder(tab, parent)) return;
+        var tellParent = tab.ParentId == parent?.Id ? null
+            : NoteForParent(tab, $"The user moved {Orchestrator.NameOf(tab)} {(parent is null ? "to the top level" : $"under {Orchestrator.NameOf(parent)}")}");
         tab.ParentId = parent?.Id;
+        tellParent?.Invoke();
         ReorderTree();
         RefreshTree();
         RequestSave();

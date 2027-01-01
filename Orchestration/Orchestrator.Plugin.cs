@@ -102,7 +102,7 @@ public sealed partial class Orchestrator
         return Checked(() => WorkspacePlugin.ReadSkillText(skill, Str(args, "file")));
     }
 
-    private string WorkflowStatus() => Workflow.Describe(RequirePlugin(), _ws.Run);
+    private string WorkflowStatus() => Workflow.Describe(RequirePlugin(), _ws.Run, _ws.IsOpen);
 
     private string ReportStage(HostedTab from, JsonObject args)
     {
@@ -121,17 +121,10 @@ public sealed partial class Orchestrator
         Log.Write($"workflow: {from.Title} {state} on {stage.Id}");
         _ws.WorkflowUpdated();
 
-        // The primary drives the workflow, so it hears once when everyone in a stage has finished.
-        if (!from.IsPrimary && Workflow.StageFinished(plugin, run, stage.Id) && _announced.Add($"{run.StartedAt:O}/{stage.Id}"))
-        {
-            var lanes = run.Lanes.Where(l => l.Role == stage.Role).ToList();
-            var summary = string.Join("; ", lanes.Select(l => $"{l.Name} {l.Reports[stage.Id].State}"));
-            _ws.TellPrimary($"[Agmen] Every {plugin.Role(stage.Role)?.Name ?? stage.Role} has finished the '{stage.Name}' stage: {summary}. "
-                            + "workflow_status has their notes. Move the workflow on when you're ready.", key: "workflow-stage");
-        }
+        if (!from.IsPrimary) AnnounceIfFinished(plugin, run, stage);
         // A gated stage asks the user once its work is done: the primary's own report for its stage, or the last of the role's.
         bool workDone = stage.Role is null ? from.IsPrimary && state.Trim().Equals("done", StringComparison.OrdinalIgnoreCase)
-                                           : Workflow.StageFinished(plugin, run, stage.Id);
+                                           : Workflow.StageFinished(plugin, run, stage.Id, _ws.IsOpen);
         if (stage.Gate.Length > 0 && workDone && !run.Approvals.ContainsKey(stage.Id))
         {
             _ws.AskForApproval(stage);
@@ -140,6 +133,31 @@ public sealed partial class Orchestrator
                        + "Show them what to approve; Agmen tells you when they do.";
         }
         return $"Recorded: {state} on '{stage.Name}'.";
+    }
+
+    /// <summary>The primary drives the workflow, so it hears once when everyone in a stage has finished. Whether it heard now.</summary>
+    private bool AnnounceIfFinished(WorkspacePlugin plugin, WorkflowRun run, PluginStage stage)
+    {
+        if (_ws.Primary is not { IsEnded: false } || !Workflow.StageFinished(plugin, run, stage.Id, _ws.IsOpen)
+            || !_announced.Add($"{run.StartedAt:O}/{stage.Id}")) return false;
+        var summary = string.Join("; ", run.Lanes.Where(l => l.Role == stage.Role)
+            .Select(l => $"{l.Name} {(Workflow.Finished(l, stage.Id) ? l.Reports[stage.Id].State : "was closed by the user")}"));
+        _ws.TellPrimary($"[Agmen] Every {plugin.Role(stage.Role)?.Name ?? stage.Role} has finished the '{stage.Name}' stage: {summary}. "
+                        + "workflow_status has their notes. Move the workflow on when you're ready.", key: "workflow-stage");
+        return true;
+    }
+
+    /// <summary>
+    /// The user closed a session that took part in the run. If everyone else has finished the
+    /// current stage, the stage is over: the primary hears it, or the user is asked for its gate.
+    /// Whether the primary heard.
+    /// </summary>
+    internal bool LaneClosed(WorkspacePlugin plugin, WorkflowRun run)
+    {
+        _ws.WorkflowUpdated();
+        if (plugin.Stage(run.Stage) is not { Role: not null } stage || !AnnounceIfFinished(plugin, run, stage)) return false;
+        if (stage.Gate.Length > 0 && !run.Approvals.ContainsKey(stage.Id)) _ws.AskForApproval(stage);
+        return true;
     }
 
     private string StartWorkflow(JsonObject args)

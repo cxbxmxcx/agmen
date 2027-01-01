@@ -196,8 +196,8 @@ public partial class WorkspaceWindow
 
     /// <summary>
     /// Queue an "[Agmen]" note for the session that sent the message: the child finished the
-    /// turn it started, with the start of its reply, or the child ended. A child that already
-    /// reported back with message_parent needs no extra note.
+    /// turn it started, with the start of its reply, or the child ended, perhaps before the message
+    /// went in. A child that already reported back with message_parent needs no extra note.
     /// </summary>
     private async void ReportFinishedTurn(HostedTab tab, OutboxMessage sent, string outcome)
     {
@@ -210,19 +210,44 @@ public partial class WorkspaceWindow
             Log.Write($"tree: {tab.Title} already reported to {to.Title}");
             return;
         }
-        var name = tab.Session?.Info.Name is { Length: > 0 } n ? n : tab.Title;
+        var name = Orchestrator.NameOf(tab);
         var stillParent = Orchestrator.WatchParentRelationship(_tabs, to, tab);
-        var reply = outcome == "ended" ? null : await ReplyOf(tab);
+        var reply = outcome == "idle" ? await ReplyOf(tab) : null;
         if (!stillParent() || to.IsEnded) return;
         to.Enqueue(new OutboxMessage
         {
             Text = Orchestrator.TurnNote(name, sent.Text, outcome, reply),
             Origin = "agmen",
             Key = "report:" + tab.Id,
-            CanDeliver = stillParent,
             MinIdle = TimeSpan.FromSeconds(5),
         });
-        Log.Write($"tree: told {to.Title} that {name} {(outcome == "ended" ? "ended" : "finished a turn")}");
+        Log.Write($"tree: told {to.Title} that {name} {(outcome == "idle" ? "finished a turn" : "ended")}");
+    }
+
+    /// <summary>
+    /// The user closes, moves or restarts a session. While it still has work its parent gave it, the
+    /// parent hears that, instead of waiting for a report that never comes. Call this before anything
+    /// changes, with what the user did in words, such as "The user closed api", and the answer once
+    /// it is done. Null when there is nothing to tell. <paramref name="stays"/> is a restart.
+    /// </summary>
+    private Action? NoteForParent(HostedTab tab, string what, bool stays = false)
+    {
+        if (ParentOf(tab) is not { IsEnded: false } parent) return null;
+        var open = stays ? tab.MessageTakenIn : tab.OpenMessage;
+        if (open?.ReportTo != parent.Id) open = null;
+        // Its turn can be over while the work goes on: in the sessions under it, or in the background.
+        if (open is null && !(tab.WorksForParent && (tab.IsBusy || tab.IsWaiting || !stays && tab.IsBackground))) return null;
+        return () =>
+        {
+            parent.Enqueue(new OutboxMessage
+            {
+                Text = Orchestrator.StoppedNote(what, open?.Text, stays),
+                Origin = "agmen",
+                Key = "stopped:" + tab.Id,
+                MinIdle = TimeSpan.FromSeconds(3),
+            });
+            Log.Write($"tree: told {parent.Title} that {tab.Title} was {(stays ? "restarted" : "taken away")} with its work unfinished");
+        };
     }
 
     /// <summary>What a session said at the end of the turn it just finished: as its agent reported it, or from its records.</summary>

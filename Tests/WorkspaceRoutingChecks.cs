@@ -45,6 +45,27 @@ internal static class WorkspaceRoutingChecks
         if (AgentConnect.RegistrationState(false, registration, _ => false) != AgentConnect.State.NotInstalled)
             throw new Exception("An absent provider's registration for another installation must be left alone.");
 
+        // Connect adds its own entry and leaves the rest of the file as the user wrote it.
+        const string theirs = """
+            {
+              "mcpServers": {
+                "colab": {
+                  "args": [
+                    "git+https://example.com/colab",
+                    "C:\\Users\\José",
+                    "say \"hi\" & go"
+                  ],
+                  "timeout": 1.50
+                }
+              }
+            }
+            """;
+        File.WriteAllText(registration, theirs);
+        AgentConnect.Update(registration, root => root["mcpServers"]!["agmen"] = new JsonObject());
+        AgentConnect.Update(registration, root => root["mcpServers"]!.AsObject().Remove("agmen"));
+        if (File.ReadAllText(registration).ReplaceLineEndings("\n") != theirs.ReplaceLineEndings("\n") + "\n")
+            throw new Exception("Connect rewrote an entry that isn't Agmen's: " + File.ReadAllText(registration));
+
         int wrongWorkspaceCalls = 0;
         using var outer = new ControlServer((tool, args, caller) =>
         {

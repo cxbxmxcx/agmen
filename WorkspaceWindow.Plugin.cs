@@ -88,6 +88,13 @@ public partial class WorkspaceWindow
         UpdateWorkflowTab();
     }
 
+    /// <summary>Whether a tab is open here: a workflow's session whose tab was closed takes no further part.</summary>
+    internal bool IsOpen(Guid tabId) => _tabs.Any(t => t.Id == tabId);
+
+    /// <summary>These sessions were closed: a run they took part in goes on without them. Whether that ended a stage, which the primary then hears.</summary>
+    private bool LanesClosed(IEnumerable<HostedTab> closed) =>
+        ActivePlugin is { } plugin && Run is { } run && closed.Any(t => run.Lanes.Any(l => l.TabId == t.Id)) && Orchestrator.LaneClosed(plugin, run);
+
     internal void StartRun(WorkflowRun run)
     {
         _state.Workflow = run;
@@ -147,7 +154,7 @@ public partial class WorkspaceWindow
         WorkflowTabTitle.Text = plugin.Name;
         var run = Run;
         WorkflowTabStage.Text = run is null ? "" : plugin.Stage(run.Stage)?.Name ?? "";
-        bool waiting = run is not null && Workflow.AwaitsUser(plugin, run);
+        bool waiting = run is not null && Workflow.AwaitsUser(plugin, run, IsOpen);
         WorkflowTabStage.Foreground = waiting ? (System.Windows.Media.Brush)FindResource("AccentBusy") : (System.Windows.Media.Brush)FindResource("TextSecondary");
         WorkflowTab.ToolTip = run is null
             ? $"{plugin.Name}: no run yet. Give the primary work for it."

@@ -93,25 +93,36 @@ public static class Workflow
         lane.Reports[stage.Id] = new StageReport(state, string.IsNullOrWhiteSpace(note) ? null : Clip(note.Trim(), 300), now);
     }
 
-    /// <summary>Whether every session with the stage's role has finished its part, as done or failed.</summary>
-    public static bool StageFinished(WorkspacePlugin plugin, WorkflowRun run, string stageId)
+    /// <summary>
+    /// Whether every session with the stage's role has finished its part, as done or failed. One
+    /// whose tab <paramref name="isOpen"/> says is closed has no part in it any more.
+    /// </summary>
+    public static bool StageFinished(WorkspacePlugin plugin, WorkflowRun run, string stageId, Func<Guid, bool> isOpen)
     {
         if (plugin.Stage(stageId) is not { Role: { } role } stage) return false;
         var lanes = run.Lanes.Where(l => l.Role == role).ToList();
-        return lanes.Count > 0 && lanes.All(l => l.Reports.TryGetValue(stage.Id, out var r) && r.State is "done" or "failed");
+        return lanes.Any(l => Finished(l, stage.Id)) && lanes.All(l => Finished(l, stage.Id) || !isOpen(l.TabId));
     }
+
+    /// <summary>Whether a session has reported its part of a stage done or failed.</summary>
+    public static bool Finished(WorkflowLane lane, string stageId) =>
+        lane.Reports.TryGetValue(stageId, out var report) && report.State is "done" or "failed";
+
+    /// <summary>Whose result the user can choose: everyone but the primary, without a session that was closed before it finished anything.</summary>
+    public static IEnumerable<WorkflowLane> Choices(WorkflowRun run, Func<Guid, bool> isOpen) =>
+        run.Lanes.Where(l => l.Role != "primary" && (isOpen(l.TabId) || l.Reports.Values.Any(r => r.State == "done")));
 
     /// <summary>
     /// True when the run's current stage waits on the user now: an approval stage as soon as the
     /// run reaches it, a gated stage once its work is done (the primary's report, or every session in its role).
     /// </summary>
-    public static bool AwaitsUser(WorkspacePlugin plugin, WorkflowRun run)
+    public static bool AwaitsUser(WorkspacePlugin plugin, WorkflowRun run, Func<Guid, bool> isOpen)
     {
         if (plugin.Stage(run.Stage) is not { WaitsForUser: true } stage || run.Approvals.ContainsKey(stage.Id)) return false;
         if (stage.Approval) return true;
         return stage.Role is null
             ? run.Lanes.Any(l => l.Role == "primary" && l.Reports.TryGetValue(stage.Id, out var r) && r.State == "done")
-            : StageFinished(plugin, run, stage.Id);
+            : StageFinished(plugin, run, stage.Id, isOpen);
     }
 
     public static void Approve(WorkspacePlugin plugin, WorkflowRun run, string stageId, string? choice, DateTimeOffset now)
@@ -123,7 +134,7 @@ public static class Workflow
     }
 
     /// <summary>The run as text, for workflow_status.</summary>
-    public static string Describe(WorkspacePlugin plugin, WorkflowRun? run)
+    public static string Describe(WorkspacePlugin plugin, WorkflowRun? run, Func<Guid, bool> isOpen)
     {
         var text = new StringBuilder();
         text.AppendLine($"Plugin: {plugin.Name}{(plugin.Version.Length > 0 ? " " + plugin.Version : "")}");
@@ -145,8 +156,14 @@ public static class Workflow
                     ? $" — approved{(a.Choice is null ? "" : $", chose {a.Choice}")}" : " — needs the user's approval");
             text.AppendLine();
             foreach (var lane in run.Lanes)
+            {
+                // At the current stage, who hasn't reported matters too.
+                bool gone = lane.Role != "primary" && !isOpen(lane.TabId) && !Finished(lane, stage.Id);
                 if (lane.Reports.TryGetValue(stage.Id, out var report))
-                    text.AppendLine($"    {lane.Name} ({lane.Agent}): {report.State}{(report.Note is null ? "" : " — " + report.Note)}");
+                    text.AppendLine($"    {lane.Name} ({lane.Agent}): {report.State}{(report.Note is null ? "" : " — " + report.Note)}{(gone ? " (its session was closed)" : "")}");
+                else if (stage.Id == run.Stage && stage.Role is { } role && lane.Role == role)
+                    text.AppendLine($"    {lane.Name} ({lane.Agent}): {(gone ? "its session was closed" : "no report yet")}");
+            }
         }
         return text.ToString().TrimEnd();
     }

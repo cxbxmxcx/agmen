@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Agmen.Agents;
 using Agmen.Hosting;
+using Agmen.Orchestration;
 using Agmen.Services;
 using ContextMenu = System.Windows.Controls.ContextMenu;
 using MenuItem = System.Windows.Controls.MenuItem;
@@ -120,6 +121,7 @@ public partial class WorkspaceWindow
         var saved = SessionTransfer.Branch(branch.Select(SavedOf).ToList());
         var flows = branch.Where(t => FlowOf(t.Id) is not null).ToDictionary(t => t.Id, t => FlowOf(t.Id)!);
 
+        var tellParent = NoteForParent(tab, $"The user moved {Orchestrator.NameOf(tab)} to the workspace {target.Name}");
         Notice($"Moving '{tab.Title}' to {target.Name}…");
         var running = branch.Where(t => t.IsRunning).ToList();
         var stopped = await Task.WhenAll(running.Select(t => t.StopForRestartAsync(TimeSpan.FromSeconds(8))));
@@ -141,6 +143,7 @@ public partial class WorkspaceWindow
             throw;
         }
 
+        tellParent?.Invoke();
         int index = _tabs.IndexOf(tab);
         foreach (var t in Enumerable.Reverse(branch))
         {

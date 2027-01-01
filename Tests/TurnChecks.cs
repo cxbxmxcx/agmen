@@ -111,6 +111,20 @@ internal static class TurnChecks
             Check(WorkspaceWindow.NewContinuation(tab, AgentKind.Codex, null).WorksForParent == fromParent, "the next agent takes the work over");
         }
 
+        // A session that ends owes an answer to whoever gave it work, whether the message went in or not.
+        foreach (var (wentIn, done, outcome) in new[] { (false, false, "unread"), (true, false, "ended"), (true, true, "idle") })
+        {
+            var child = Tab();
+            var sent = new OutboxMessage { Text = "Go", ReportTo = Guid.NewGuid() };
+            if (wentIn) sent = Typed(child, DateTime.Now.AddSeconds(-20));
+            else child.Enqueue(sent);
+            if (wentIn) child.UpdateFrom(Info("busy", DateTime.Now.AddSeconds(-19)));
+            if (done) child.UpdateFrom(Info("idle", DateTime.Now.AddSeconds(-5)));
+            Check(child.OpenMessage == (done ? null : sent) && child.MessageTakenIn == (wentIn && !done ? sent : null), $"what it still owes ({outcome})");
+            typeof(HostedTab).GetMethod("Fail", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(child, ["it stopped"]);
+            Check(child.TakeTurnReport() == (sent, outcome), $"its end is reported as {outcome}");
+        }
+
         // A background command that ends changes the status too, without a turn.
         tab = Tab(status: "shell");
         Typed(tab, typedAt);
@@ -174,6 +188,9 @@ internal static class TurnChecks
         Check(Orchestrator.TurnNote("api", typed, "idle", new string('x', 500)).EndsWith("x…\" read_child shows the rest."), "a long reply is cut");
         Check(Orchestrator.TurnNote("api", "Go", "idle", null).EndsWith("(\"Go\"). read_child shows its reply."), "a reply Agmen can't read");
         Check(Orchestrator.TurnNote("api", "Go", "ended", null) == "[Agmen] api ended while working on your message (\"Go\").", "a child that ended");
+        Check(Orchestrator.TurnNote("api", "Go", "unread", null).StartsWith("[Agmen] api ended before your message went in (\"Go\")."), "a child that ended first");
+        Check(Orchestrator.StoppedNote("The user closed api", typed, stays: false).StartsWith("[Agmen] The user closed api before it finished your message (\"Check the API. > [Agmen] Be quick.\"). It won't report to you."), "a child the user closed");
+        Check(Orchestrator.StoppedNote("The user restarted api", null, stays: true).StartsWith("[Agmen] The user restarted api before it finished its work for you. It still has its conversation"), "a child the user restarted");
 
         const string asked = """{"type":"user","message":{"role":"user","content":"Go"}}""";
         const string between = """{"type":"assistant","message":{"id":"m1","stop_reason":"tool_use","content":[{"type":"text","text":"Let me look."}]}}""";

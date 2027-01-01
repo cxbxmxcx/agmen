@@ -425,10 +425,10 @@ public sealed partial class Orchestrator
         if (color is { } category) _ws.SetCategory(tab, category);
         if (role is not null) JoinWorkflow(tab, role);
 
-        var trust = agent != AgentKind.Claude || (first is null && tab.HandoffId is null) || ClaudeConfig.IsTrusted(folder) ? ""
-            : ClaudeConfig.IsHome(folder)
+        var trust = (first is null && tab.HandoffId is null) || (agent == AgentKind.Claude ? ClaudeConfig.IsTrusted(folder) : AgentMonitor.Trusts(agent, folder)) ? ""
+            : agent == AgentKind.Claude && ClaudeConfig.IsHome(folder)
                 ? " Claude asks the user to trust the home folder every time it starts there, so your task waits until they answer. A project folder avoids that."
-                : " Claude hasn't been used in this folder before, so it first asks the user to trust the folder; your task waits until then.";
+                : $" {AgentProfiles.DisplayName(agent)} hasn't been used in this folder before, so it may first ask the user to trust the folder. Your task waits until they answer in {name}'s tab, so tell them.";
         var settings = AgentSettings.Checked(agent, AgentSettings.For(agent));
         var runsOn = (model ?? settings.Model, effort ?? settings.Effort) switch
         {
@@ -483,8 +483,8 @@ public sealed partial class Orchestrator
         if (parent.IsEnded) throw new ToolError($"Your parent, {NameOf(parent)}, has ended. Tell the user in your reply instead.");
         if (parent.QueuedCount >= MaxQueued)
             throw new ToolError($"{MaxQueued} messages are already waiting for {NameOf(parent)}: {parent.HoldReason}.");
-        parent.Enqueue(new OutboxMessage { Text = Labeled("child", child, message), Origin = "child",
-            CanDeliver = WatchParentRelationship(_ws.Tabs, parent, child) });
+        // It was the parent's when it was sent, so it still goes in once the user has closed or moved the child.
+        parent.Enqueue(new OutboxMessage { Text = Labeled("child", child, message), Origin = "child" });
         child.RepliedToParent = true;
         return parent.TryDeliver() ? $"Sent to {NameOf(parent)}." : $"Queued for {NameOf(parent)}: {parent.HoldReason}.";
     }
@@ -543,7 +543,7 @@ public sealed partial class Orchestrator
         sessionId?.StartsWith(key, StringComparison.OrdinalIgnoreCase) ?? false;
 
     /// <summary>A session's name as others see it: its registered name, or its tab's title.</summary>
-    private static string NameOf(HostedTab tab) =>
+    internal static string NameOf(HostedTab tab) =>
         tab.IsPrimary ? "primary" : tab.Session?.Info.Name is { Length: > 0 } n ? n : tab.Title;
 
     /// <summary>
@@ -566,20 +566,33 @@ public sealed partial class Orchestrator
     }
 
     /// <summary>
+    /// What a parent hears when the user closes, moves or restarts a child with the parent's work
+    /// still open, such as "The user closed api". Otherwise it would wait for a report that never comes.
+    /// </summary>
+    internal static string StoppedNote(string what, string? message, bool stays) =>
+        $"[Agmen] {what} before it finished " + (message is null ? "its work for you" : $"your message (\"{Said(message)}\")")
+        + (stays ? ". It still has its conversation: message it again if the work should go on."
+                 : ". It won't report to you. Carry on without it, unless the user asks for it again.");
+
+    private static string Said(string message) => TranscriptDigest.Clip(OneLine(WordsOf(message)), 70, keepEnd: false);
+
+    private static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
+
+    /// <summary>
     /// The "[Agmen]" note to a session whose message started a turn that is over, with the start
-    /// of the reply when there is one. An outcome of "ended" is a child whose agent stopped.
+    /// of the reply when there is one. An outcome of "ended" is a child whose agent stopped, and
+    /// "unread" one that stopped before the message went in.
     /// </summary>
     internal static string TurnNote(string child, string message, string outcome, string? reply)
     {
-        var said = TranscriptDigest.Clip(OneLine(WordsOf(message)), 70, keepEnd: false);
+        var said = Said(message);
         if (outcome == "ended") return $"[Agmen] {child} ended while working on your message (\"{said}\").";
+        if (outcome == "unread") return $"[Agmen] {child} ended before your message went in (\"{said}\"). The message goes in if the session starts again.";
         var note = $"[Agmen] {child} finished the turn your message started (\"{said}\").";
         if (string.IsNullOrWhiteSpace(reply)) return note + " read_child shows its reply.";
         var whole = OneLine(reply);
         var start = TranscriptDigest.Clip(whole, 400, keepEnd: false);
         return note + $" It replied: \"{start}\"" + (start == whole ? "" : " read_child shows the rest.");
-
-        static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
     }
 
     // ------------------------------------------------------------ the primary's overview
