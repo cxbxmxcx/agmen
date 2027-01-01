@@ -1,5 +1,6 @@
 using System.IO;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using System.Windows;
 using Agmen.Agents;
 using Agmen.Hosting;
@@ -61,6 +62,7 @@ public partial class WorkspaceWindow
         destination.Category = source.Category;
         destination.Note = source.Note;
         destination.RepliedToParent = source.RepliedToParent;
+        destination.WorksForParent = source.WorksForParent;
         destination.PluginRole = source.PluginRole;
         (destination.FlowHost, destination.FlowNode, destination.FlowPass) = (source.FlowHost, source.FlowNode, source.FlowPass);
         (destination.ShowsSide, destination.SideIsFlow, destination.ShowsBoth) = (source.ShowsSide, source.SideIsFlow, source.ShowsBoth);
@@ -429,13 +431,17 @@ public partial class WorkspaceWindow
 
     internal bool CanForkUnderPrimary(HostedTab? source) => source is { IsPrimary: false } && Primary is not null;
 
+    /// <summary>A fork is named after the session it comes from: notes-fork, and the next one notes-fork-2.</summary>
+    internal string ForkName(HostedTab source, AgentKind agent) => source.IsPrimary ? UniqueName(agent)
+        : FreeName(Regex.Replace(source.Title, @"-fork(-\d+)?$", "") + "-fork");
+
     private async Task ForkFromMenuAsync(HostedTab source, AgentKind agent, bool underPrimary)
     {
         try
         {
             ConnectHandoffTarget(agent);
             var under = !underPrimary ? null : Primary ?? throw new InvalidOperationException("The primary session isn't open.");
-            await ForkWithContextAsync(source, agent, source.Cwd, UniqueName(agent), null, select: true, under: under);
+            await ForkWithContextAsync(source, agent, source.Cwd, ForkName(source, agent), null, select: true, under: under);
         }
         catch (Exception ex) { Notice($"Couldn't fork '{source.Title}': {ex.Message}"); }
     }

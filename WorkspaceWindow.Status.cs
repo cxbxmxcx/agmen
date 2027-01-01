@@ -49,8 +49,8 @@ public partial class WorkspaceWindow
         if (!tab.IsRunning) Add(tab.StatusText);
         else if (tab.IsBusy) Add("working", amber, strong: true);
         else if (tab.IsWaiting) Add("needs you", WaitingBrush, strong: true);
-        else if (tab.IsBackground) Add("your turn, work still running", ActivityBrush, strong: true);
-        else Add("your turn", (Brush)FindResource("TextPrimary"), strong: true);
+        else if (tab.IsBackground) Add(tab.WorksForParent ? "work still running" : "your turn, work still running", ActivityBrush, strong: true);
+        else Add(tab.WorksForParent ? "idle" : "your turn", (Brush)FindResource("TextPrimary"), strong: true);
         if (tab.MessageNotSent) Add("message not sent", NotSentBrush, strong: true);
         if (tab.ActivityDetail.Length > 0) Add(tab.ActivityDetail, ActivityBrush);
         if (tab.HasQueued) Add($"✉ {tab.QueuedCount} queued");
@@ -106,6 +106,7 @@ public partial class WorkspaceWindow
             text = $"Work it started: {string.Join(", ", work)}. It takes messages meanwhile.";
         }
         else if (tab.BelowWaiting > 0) text = $"You, in a session below: {SessionActivity.Below(0, 0, tab.BelowWaiting)}.";
+        else if (tab.WorksForParent) text = "Its parent, which gave it its last work and follows up on it. It takes messages from you too.";
         else text = "You: it is your turn.";
         if (tab.HasQueued) text += $" {tab.QueuedCount} queued message{(tab.QueuedCount == 1 ? "" : "s")}: {tab.HoldReason}.";
         return text;

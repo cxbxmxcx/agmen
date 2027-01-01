@@ -98,6 +98,19 @@ internal static class TurnChecks
             Check(tab.UpdateFrom(Info("idle", typedAt.AddSeconds(20))) == (heard ? "finished" : null), $"after {then}, {(heard ? "it is" : "it isn't")} the user's turn");
         }
 
+        // While sessions under it still work, its card says "your turn" only where the user comes next.
+        foreach (bool fromParent in new[] { true, false })
+        {
+            tab = Tab();
+            typeof(HostedTab).GetProperty(nameof(HostedTab.State))!.SetValue(tab, TabState.Running);
+            if (fromParent) Typed(tab, typedAt);
+            tab.UpdateFrom(Info("busy", typedAt.AddSeconds(1)));
+            tab.UpdateFrom(Info("idle", typedAt.AddSeconds(5)));
+            tab.SetBelow(1, 0, 0);
+            Check(tab.ActivityText == (fromParent ? "below: 1 working" : "your turn · below: 1 working"), $"the card of a session {(fromParent ? "its parent" : "the user")} gave work");
+            Check(WorkspaceWindow.NewContinuation(tab, AgentKind.Codex, null).WorksForParent == fromParent, "the next agent takes the work over");
+        }
+
         // A background command that ends changes the status too, without a turn.
         tab = Tab(status: "shell");
         Typed(tab, typedAt);
@@ -121,8 +134,14 @@ internal static class TurnChecks
             tab = Tab(status: status);
             typeof(HostedTab).GetProperty(nameof(HostedTab.State))!.SetValue(tab, TabState.Running);
             tab.Flag(kind);
-            tab.ClearStaleBadge(workGoesOn);
+            tab.RefreshBadge(workGoesOn, inView: false);
             Check(tab.NeedsAttention == stays, $"a {kind} badge on a session that is {status}");
+            // Once the user looked at it, only an open question brings the badge back, when they look elsewhere.
+            tab.NeedsAttention = false;
+            tab.RefreshBadge(workGoesOn, inView: true);
+            Check(!tab.NeedsAttention, $"no badge on the session in view, which is {status}");
+            tab.RefreshBadge(workGoesOn, inView: false);
+            Check(tab.NeedsAttention == (status == "waiting") && (status != "waiting" || tab.AttentionText == "needs input"), $"a badge after a look at a session that is {status}");
         }
 
         // In Claude Code, Enter after a backslash only adds a line; elsewhere Enter sends the draft.

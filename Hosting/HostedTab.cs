@@ -275,7 +275,7 @@ public sealed class HostedTab : INotifyPropertyChanged
             _deliveredAt = DateTime.Now;
             _deliveredOrigin = "parent";
         }
-        _turnStartedBy = _workFrom = "user";
+        _turnStartedBy = "user";
         // Kept in case agy refuses the agent and the session has to start again with its first message.
         _firstPrompt = _promptOnCommandLine;
         _firstPromptReportTo = ReportFirstPromptTo;
@@ -613,7 +613,7 @@ public sealed class HostedTab : INotifyPropertyChanged
             else
             {
                 _turnStartedBy = _deliveredOrigin ?? "user";
-                if (_turnStartedBy == "parent") _workFrom = "parent";
+                if (_turnStartedBy == "parent") _workFromParent = true;
                 _deliveredAt = null;
                 _inFlightStarted = _inFlight is not null;
             }
@@ -625,7 +625,7 @@ public sealed class HostedTab : INotifyPropertyChanged
         // A turn can also end while it waits on the user: they cancel it, or dismiss its question.
         else if (_lastStatus == "waiting" && AtRest(status) && _busyIsWork) alert = "finished";
         // Work its parent gave it is the parent's to follow up, not the user's.
-        if (alert == "finished" && _workFrom == "parent" && ParentId is not null) alert = null;
+        if (alert == "finished" && WorksForParent) alert = null;
         if (_lastStatus is "busy" or "waiting" && AtRest(status)) TurnsEnded++;
         if (_lastStatus is "busy" or "waiting" && AtRest(status) && _inFlight is not null && _inFlightStarted)
         {
@@ -805,9 +805,9 @@ public sealed class HostedTab : INotifyPropertyChanged
     // the turn under way or just over: that sender, or "user".
     private string? _deliveredOrigin;
     private string _turnStartedBy = "user";
-    // Who gave the session the work it is on: "parent" or "user". A child's report, an answer to its
-    // question or a command that ends starts a turn too, but only carries that work on.
-    private string _workFrom = "user";
+    // Its parent gave the session the work it is on, not the user. A child's report, an answer to its
+    // question or a command that ends starts a turn too, but only carries that work on, and so does a restart.
+    private bool _workFromParent;
     private OutboxMessage? _inFlight;
     private bool _inFlightStarted;
     private (OutboxMessage Message, string Outcome)? _turnReport;
@@ -984,7 +984,7 @@ public sealed class HostedTab : INotifyPropertyChanged
         if (submitted && _userDraft)
         {
             HasConversationInput = true;
-            if (_lastStatus != "waiting") _workFrom = "user";
+            if (_lastStatus != "waiting") _workFromParent = false;
         }
         if (submitted || clearsInput) _typedNotSent = false;
         if (submitted && Agent == AgentKind.Claude) return;
@@ -1346,9 +1346,19 @@ public sealed class HostedTab : INotifyPropertyChanged
     public bool IsBackground => SessionActivity.IsBackground(IsRunning && !IsBusy && !IsWaiting,
         HasBackgroundCommand, _belowWorking + _belowStarting);
 
+    /// <summary>
+    /// Its parent gave it the work it is on or did last, so what comes next is for the parent to say.
+    /// The user can type into it all the same, and then the work is theirs.
+    /// </summary>
+    public bool WorksForParent
+    {
+        get => _workFromParent && ParentId is not null;
+        internal set => _workFromParent = value;
+    }
+
     /// <summary>What still goes on for the session, for its card; empty when nothing does.</summary>
     public string ActivityText => IsRunning || _belowWorking + _belowStarting + _belowWaiting > 0
-        ? SessionActivity.Describe(IsBackground, HasBackgroundCommand, _belowWorking, _belowStarting, _belowWaiting)
+        ? SessionActivity.Describe(IsBackground && !WorksForParent, HasBackgroundCommand, _belowWorking, _belowStarting, _belowWaiting)
         : "";
 
     public bool HasActivity => ActivityText.Length > 0;
@@ -1407,7 +1417,7 @@ public sealed class HostedTab : INotifyPropertyChanged
         TabState.Pending => "queued",
         TabState.Starting => "starting…",
         TabState.Ended or TabState.Failed => StateNote ?? "ended",
-        _ when IsBackground => "your turn, work still running",
+        _ when IsBackground => WorksForParent ? "work still running" : "your turn, work still running",
         _ when AsksTrust => "waiting",
         _ => Session?.StatusText switch
         {
@@ -1444,13 +1454,17 @@ public sealed class HostedTab : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Take down a badge that no longer holds: "your turn" once the session works again, or work it
-    /// started does, and a question once the agent isn't asking it any more, as when it was answered
-    /// on a phone.
+    /// Keep the badge true. "Your turn" goes once the session works again, or work it started does, and
+    /// a question once the agent isn't asking it any more, as when it was answered on a phone. A question
+    /// the user saw and left open shows again when they look elsewhere.
     /// </summary>
-    public void ClearStaleBadge(bool workGoesOn)
+    public void RefreshBadge(bool workGoesOn, bool inView)
     {
-        if (_attentionKind is "finished" or null ? workGoesOn : _attentionKind is "waiting" or "trust" && !IsWaiting) NeedsAttention = false;
+        if (!NeedsAttention)
+        {
+            if (IsWaiting && !inView) Flag(AsksTrust ? "trust" : "waiting");
+        }
+        else if (_attentionKind is "finished" or null ? workGoesOn : _attentionKind is "waiting" or "trust" && !IsWaiting) NeedsAttention = false;
     }
 
     public string AttentionText => _attentionKind switch

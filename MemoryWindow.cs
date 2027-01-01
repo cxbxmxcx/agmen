@@ -39,9 +39,9 @@ internal sealed class MemoryWindow : Window
         var page = new DockPanel { Margin = new Thickness(16) };
         var top = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
         DockPanel.SetDock(top, Dock.Top);
-        top.Children.Add(Line("After each turn, a separate Opus 5.5 call at medium effort reads what the turn added and updates these notes. "
-            + "The session's own context pays nothing for it, but each turn costs one call. When the conversation passes the budget, "
-            + "Agmen starts the session over from the notes, and the session can still search the whole earlier conversation.", dim: true));
+        top.Children.Add(Line("After each turn, a separate Claude Code run (Opus 5.5 at medium effort, on your plan) reads what the turn added and updates these notes. "
+            + "This session's own context pays nothing for it. When its conversation passes the budget, "
+            + "Agmen starts the session over from the notes, and it can still search the whole earlier conversation.", dim: true));
         _keep.Content = Line("Keep a working memory for this session");
         _keep.Margin = new Thickness(0, 10, 0, 0);
         top.Children.Add(_keep);
@@ -116,7 +116,7 @@ internal sealed class MemoryWindow : Window
             state.Updated is { } at ? $"Updated {Ago(at)}, {state.Updates} time{(state.Updates == 1 ? "" : "s")} so far"
                 : _keep.IsChecked == true ? "Not updated yet: it updates after the session's next turn" : "Off for this session",
             // Until the first update has measured it, how much of the context is conversation isn't known.
-            context > 0 && state.Fixed is { } fixedPart ? $"conversation {WorkingMemory.Used(context, state) / 1000:N0}k of a {state.Budget / 1000:N0}k budget"
+            context > 0 && state.Fixed is { } fixedPart ? $"conversation {WorkingMemory.Used(context, state) / 1000:N0}k of its {state.Budget / 1000:N0}k budget"
                 + (fixedPart > 0 ? $", and {fixedPart / 1000:N0}k of instructions and tools" : "") : "",
             state.Refreshes > 0 ? $"started over {state.Refreshes} time{(state.Refreshes == 1 ? "" : "s")}" : "",
         };

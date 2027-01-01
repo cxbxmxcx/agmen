@@ -34,14 +34,14 @@ public static class SessionActivity
     /// The card's activity line, such as "your turn · below: 2 working · background command",
     /// or empty when the session has nothing going on under it.
     /// </summary>
-    public static string Describe(bool background, bool backgroundCommand, int working, int starting, int waiting)
+    public static string Describe(bool yourTurn, bool backgroundCommand, int working, int starting, int waiting)
     {
         var parts = new List<string>();
         var below = Below(working, starting, waiting);
         if (below.Length > 0) parts.Add("below: " + below);
         if (backgroundCommand) parts.Add("background command");
         if (parts.Count == 0) return "";
-        return (background ? "your turn · " : "") + string.Join(" · ", parts);
+        return (yourTurn ? "your turn · " : "") + string.Join(" · ", parts);
     }
 
     /// <summary>

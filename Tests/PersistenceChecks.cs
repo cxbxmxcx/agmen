@@ -20,7 +20,7 @@ internal static class PersistenceChecks
 
         Guid history = Guid.NewGuid();
         var continuation = old with { HandoffId = history, Agent = "antigravity", SessionId = null };
-        var child = new SavedTab(Guid.NewGuid(), cwd, null, "fork", true, ParentId: id, HandoffId: history);
+        var child = new SavedTab(Guid.NewGuid(), cwd, null, "fork", true, ParentId: id, HandoffId: history, WorksForParent: true);
         state.Tabs = [continuation, child];
         state.PrimaryHandoffs = new() { ["antigravity"] = history };
         WorkspaceStore.Save(state);

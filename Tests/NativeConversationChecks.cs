@@ -189,7 +189,8 @@ internal static class NativeConversationChecks
             var given = Given() is { } file ? JsonSerializer.Deserialize<string[]>(File.ReadAllText(file))! : [];
             Check(given.Length > 2 && given[^2] == "--" && given[^1] == task, "The first task didn't reach the agent as it was written: " + string.Join(" | ", given.TakeLast(2)));
 
-            var forking = ws.ForkWithContextAsync(source, AgentKind.Codex, source.Cwd, "codex-fork", null, select: true, under: primary);
+            Check(ws.ForkName(source, AgentKind.Codex) == "design-fork" && ws.ForkName(primary, AgentKind.Codex) == "codex-1", "A fork is named after its source.");
+            var forking = ws.ForkWithContextAsync(source, AgentKind.Codex, source.Cwd, "design-fork", null, select: true, under: primary);
             Check(!forking.IsCompleted, "The fork was published before its process started.");
             var switched = WorkspaceWindow.NewContinuation(primary, AgentKind.Antigravity, null);
             ws.ReplaceTab(primary, switched);
@@ -199,6 +200,7 @@ internal static class NativeConversationChecks
             Check(fork.Cwd == source.Cwd && fork.SessionId is null && await read(fork) == await read(source),
                 "The fork under the primary did not get its source's folder and conversation.");
             Check(ws.SelectedTab == fork && !switched.IsCollapsed, "The fork was not selected under an unfolded primary.");
+            Check(ws.ForkName(source, AgentKind.Codex) == "design-fork-2" && ws.ForkName(fork, AgentKind.Codex) == "design-fork-2", "A second fork, and a fork of a fork, count on.");
 
             try
             {

@@ -11,12 +11,13 @@ namespace Agmen.Hosting;
 /// are the session's own, such as a parent chose; none means the agent's settings.
 /// <paramref name="FilesHiddenUpTo"/> is set once the user hid the files the session had sent by then.
 /// <paramref name="FlowHost"/> and <paramref name="FlowNode"/> make it a step of that session's workflow.
+/// <paramref name="WorksForParent"/> says its parent gave it its last work, so the parent follows up on it.
 /// </summary>
 public sealed record SavedTab(Guid Id, string Cwd, string? SessionId, string? Title, bool Ended, string? Category = null,
                              bool IsPrimary = false, string? Note = null, string? Agent = null,
                              Guid? ParentId = null, bool Collapsed = false, string? Model = null, string? Effort = null,
                              Guid? HandoffId = null, string? Role = null, DateTimeOffset? FilesHiddenUpTo = null,
-                             Guid? FlowHost = null, string? FlowNode = null);
+                             Guid? FlowHost = null, string? FlowNode = null, bool WorksForParent = false);
 public sealed record SavedBounds(double Left, double Top, double Width, double Height, bool Maximized);
 public sealed record NativeHandoff(Guid HistoryId, Guid? ParentId);
 

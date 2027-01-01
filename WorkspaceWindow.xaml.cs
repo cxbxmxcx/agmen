@@ -362,6 +362,7 @@ public partial class WorkspaceWindow : Window
         tab.PluginRole = saved.Role;
         tab.FilesHiddenUpTo = saved.FilesHiddenUpTo;
         (tab.FlowHost, tab.FlowNode) = (saved.FlowHost, saved.FlowNode);
+        tab.WorksForParent = saved.WorksForParent;
         return tab;
     }
 
@@ -862,7 +863,7 @@ public partial class WorkspaceWindow : Window
             tab.Session?.SetOutputScale(maxOutput);
             var below = DescendantsOf(tab).ToList();
             tab.SetBelow(below.Count(t => t.IsBusy), below.Count(t => t.State == TabState.Starting), below.Count(t => t.IsWaiting));
-            tab.ClearStaleBadge(tab.IsBusy || RunningBelow(tab) || tab.HasBackgroundCommand);
+            tab.RefreshBadge(workGoesOn: tab.IsBusy || RunningBelow(tab) || tab.HasBackgroundCommand, inView: IsActive && tab == SelectedTab);
         }
         if (changed) RequestSave();
         FlowTick();
@@ -1304,7 +1305,7 @@ public partial class WorkspaceWindow : Window
         t.Id, t.Cwd, t.SessionId, t.IsPrimary ? null : t.Title, t.IsEnded, t.HasCategory ? t.Category.ToString() : null,
         t.IsPrimary, t.HasNote ? t.Note : null, t.Agent == AgentKind.Claude ? null : AgentProfiles.Id(t.Agent),
         t.ParentId, t.IsCollapsed, t.LaunchModel, t.LaunchEffort, t.HandoffId, t.PluginRole, t.FilesHiddenUpTo,
-        t.FlowHost, t.FlowNode);
+        t.FlowHost, t.FlowNode, t.WorksForParent);
 
     /// <summary>Exit path: save the tabs as they are, so the next start resumes them, then stop every session.</summary>
     public void ShutdownTabs()

@@ -31,8 +31,8 @@ public partial class WorkspaceWindow
         var canShare = siblings.ToDictionary(t => t, t => Orchestration.Orchestrator.WatchSiblingRelationship(Tabs, source, t));
         var dialog = new Window
         {
-            Owner = this, Title = $"Share from {source.Title}", Width = 500, Height = 350,
-            MinWidth = 340, MinHeight = 290, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = this, Title = $"Share from {source.Title}", Width = 500, Height = 380,
+            MinWidth = 340, MinHeight = 320, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ShowInTaskbar = false,
         };
         dialog.SetResourceReference(BackgroundProperty, "PanelBg");
@@ -42,10 +42,14 @@ public partial class WorkspaceWindow
 
         var recipients = new ComboBox { MinHeight = 28 };
         foreach (var sibling in siblings)
+        {
+            // An id only where the names don't tell two sessions apart.
+            bool twin = siblings.Any(t => t != sibling && t.Title == sibling.Title && t.Agent == sibling.Agent);
             recipients.Items.Add(new ComboBoxItem
             {
-                Content = $"{sibling.Title} · {AgentProfiles.DisplayName(sibling.Agent)} · {sibling.Id.ToString()[..8]}", Tag = sibling,
+                Content = $"{sibling.Title}  ·  {AgentProfiles.DisplayName(sibling.Agent)}{(twin ? "  ·  " + sibling.Id.ToString()[..8] : "")}", Tag = sibling,
             });
+        }
         if (siblings.Count == 1) recipients.SelectedIndex = 0;
         var message = new TextBox
         {
@@ -60,9 +64,16 @@ public partial class WorkspaceWindow
             label.SetResourceReference(ForegroundProperty, "TextPrimary");
             return label;
         }
+        var intro = new TextBlock
+        {
+            Text = $"Sends this text to another session, marked as coming from {source.Title}. It goes in when that session is free.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
+        };
+        intro.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+        fields.Children.Add(intro);
         fields.Children.Add(Field("_To", recipients));
         fields.Children.Add(recipients);
-        fields.Children.Add(Field("_Message or selected excerpt", message));
+        fields.Children.Add(Field("_Message", message));
         DockPanel.SetDock(fields, Dock.Top);
         panel.Children.Add(fields);
 
