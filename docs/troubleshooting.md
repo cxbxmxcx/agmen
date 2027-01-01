@@ -3,7 +3,7 @@
 Find what you see in the headings below. If it isn't here, [report it](https://github.com/cxbxmxcx/agmen/issues/new/choose), with the lines of Agmen's log from around that time. The log is `%APPDATA%\Agmen\agmen.log`; each named workspace has its own, in [its data folder](guide.md#settings-and-files). It holds folder paths and session names, so read it before you post it, and remove what you don't want public.
 
 **Starting**: [SmartScreen stops the setup](#windows-smartscreen-stops-the-setup) · [Agmen couldn't start](#agmen-couldnt-start) · [An agent isn't found](#an-agent-shows-as-not-installed) · [A session waits at the start](#a-new-session-just-sits-there) · [Antigravity won't be the primary](#antigravity-wont-start-as-the-primary)<br>
-**Sessions**: [A message doesn't go in](#a--badge-stays-on-a-card) · [No Agmen tools](#a-card-says-no-agmen-tools) · [A session is stuck](#a-session-is-stuck) · [Agmen ran into a problem](#agmen-says-it-ran-into-a-problem) · [Codex's notices](#codex-shows-a-notice-when-it-starts) · [Antigravity won't edit](#antigravity-reads-files-but-wont-change-them)<br>
+**Sessions**: [A message doesn't go in](#a-message-doesnt-go-in) · [No Agmen tools](#a-card-says-no-agmen-tools) · [A session is stuck](#a-session-is-stuck) · [Agmen ran into a problem](#agmen-says-it-ran-into-a-problem) · [Codex's notices](#codex-shows-a-notice-when-it-starts) · [Antigravity won't edit](#antigravity-reads-files-but-wont-change-them)<br>
 **Keys and panel**: [Shift+Enter sends](#shiftenter-sends-the-message) · [A shortcut does nothing](#a-shortcut-does-nothing) · [Unregistered sessions](#the-session-panel-says-unregistered)<br>
 **[Limits worth knowing](#limits-worth-knowing)**
 
@@ -34,9 +34,9 @@ The primary works through Agmen's tools, and Antigravity gets those from **Conne
 
 ## Sessions
 
-### A ✉ badge stays on a card
+### A message doesn't go in
 
-A message is waiting to go in. Hover over the badge to see why. Most often the session is still working, it's waiting for your answer, or you have text half-typed in it. Send your text or clear it with **Ctrl+C**, and the message goes in. You can also right-click the card and choose **Type the queued message now** or **Discard queued messages**.
+The card has a ✉︎ badge: a message is waiting. Hover over the badge to see why. Most often the session is still working, it's waiting for your answer, or you have text half-typed in it. Send your text or clear it with **Ctrl+C**, and the message goes in. You can also right-click the card and choose **Type the queued message now** or **Discard queued messages**.
 
 ### A card says "not sent"
 

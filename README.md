@@ -130,7 +130,7 @@ That's all you need to start. The rest of this page shows what else is there.
 2. **★** opens the primary session. Right-click it to choose which agent runs it. **↻** beside it reopens recent sessions.
 3. **Workspaces** opens separate windows for separate projects.
 4. **History** keeps the sessions you closed, ready to reopen.
-5. **The primary session.** The line in amber says what's going on below it. The ✉ badge counts messages waiting to go in.
+5. **The primary session.** The line in amber says what's going on below it. The ✉︎ badge counts messages waiting to go in.
 6. **Cards** are your tabs. Each shows the agent, model, git branch, a one-line summary, and how full its context is. Sessions started by another session sit indented under it. Right-click a card for everything you can do with it.
 7. **Session, Inspector, Both** switch between the agent's terminal and a look inside the session.
 8. **The agent button** hands this conversation to another agent.

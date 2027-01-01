@@ -50,7 +50,7 @@ The first time an agent works in a folder, it asks whether you trust that folder
 | **your turn** | It finished, and it isn't working for another session |
 | **trust folder?** | The agent asks whether you trust its folder |
 | **ended** | The agent's program stopped. **Resume** starts it again on the same conversation |
-| **✉ 2** | Two messages are waiting to go in. Hover over the badge to see why |
+| **✉︎ 2** | Two messages are waiting to go in. Hover over the badge to see why |
 | **not sent** | A message was typed in but nothing started. **Press Enter**, at the bottom of the window, sends it |
 | **No Agmen tools** | This session can't use Agmen's tools. See [Troubleshooting](troubleshooting.md) |
 
@@ -146,7 +146,7 @@ Agmen delivers a message the way you would: it types it into the session's promp
 
 <p align="center"><img src="images/orchestrator.png" width="860" alt="A Claude Code session in the middle of the tree: its parent asks for a review, it passes the work to its Codex child, and the child's findings arrive in its prompt"></p>
 
-- **Only when it's safe.** A message goes in when the session is idle, isn't waiting for your answer, and has nothing half-typed in its prompt. Until then it waits, and the card's ✉ badge counts it. Hover over the badge to see why it's held. The card's menu can send the next one now, or discard them.
+- **Only when it's safe.** A message goes in when the session is idle, isn't waiting for your answer, and has nothing half-typed in its prompt. Until then it waits, and the card's ✉︎ badge counts it. Hover over the badge to see why it's held. The card's menu can send the next one now, or discard them.
 - **You can see who's talking.** Messages start with `[From your parent, <name>]`, `[From your child, <name>]` or `[From your sibling, <name>]`. Agmen's own notes start with `[Agmen]`.
 - **Sessions can talk sideways.** Two children of the same top-level session can share an excerpt. Choose **Share with sibling…** on a card, pick the other session, and edit the text. It starts with whatever you had selected in the terminal. For example, the session writing tests can pass a failing test's name and error to the one fixing the bug.
 
