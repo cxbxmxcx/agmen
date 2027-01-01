@@ -5,6 +5,7 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using Agmen.Agents;
 using Agmen.Hosting;
+using Agmen.Services;
 using Brush = System.Windows.Media.Brush;
 using Button = System.Windows.Controls.Button;
 using Clipboard = System.Windows.Clipboard;
@@ -168,8 +169,7 @@ public partial class WorkspaceWindow
         var version = tab.Session?.Info.Version is { Length: > 0 } v ? " " + v : "";
         session.Children.Add(Text(SettingsText(tab).Replace(AgentProfiles.DisplayName(tab.Agent), AgentProfiles.DisplayName(tab.Agent) + version)));
         session.Children.Add(Linked(tab.Cwd + (tab.BranchText.Length > 0 ? $" · {tab.BranchText}" : ""), tab.Cwd));
-        var since = tab.StartedAt.Date == DateTime.Today ? tab.StartedAt.ToString("HH:mm") : tab.StartedAt.ToString("MMM d, HH:mm");
-        session.Children.Add(Text($"started {since}" + (turns is { } n ? $" · {n} turn{(n == 1 ? "" : "s")}" : "")
+        session.Children.Add(Text($"started {When.At(tab.StartedAt)}" + (turns is { } n ? $" · {n} turn{(n == 1 ? "" : "s")}" : "")
             + (tab.HasToolsMissing ? " · no Agmen tools" : " · Agmen tools connected")));
         if (tab.SessionId is { Length: > 0 } id)
         {

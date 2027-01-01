@@ -177,10 +177,10 @@ public partial class HistoryView : UserControl
         if (node.Parent is { } above)
             parts.Add(node.ClosedWithParent
                 ? $"closed with {WorkspaceWindow.TitleOf(above.Entry)}"
-                : $"closed {Ago(e.ClosedAt.LocalDateTime)}, before {WorkspaceWindow.TitleOf(above.Entry)}");
+                : $"closed {When.AgoOrAt(e.ClosedAt.LocalDateTime)}, before {WorkspaceWindow.TitleOf(above.Entry)}");
         else
         {
-            parts.Add($"closed {Ago(e.ClosedAt.LocalDateTime)}");
+            parts.Add($"closed {When.AgoOrAt(e.ClosedAt.LocalDateTime)}");
             if (!underOpen && e.ParentId is not null && e.ParentTitle is { Length: > 0 } was) parts.Add($"was under {was}");
         }
         // A tab that switched agents keeps its place, and its earlier conversation comes here.
@@ -196,7 +196,7 @@ public partial class HistoryView : UserControl
             Agent = f.Agent,
             Folder = f.Cwd,
             Title = title,
-            Detail = $"{f.Cwd}   ·   active {Ago(f.LastActive)}",
+            Detail = $"{f.Cwd}   ·   active {When.AgoOrAt(f.LastActive)}",
             Tooltip = $"{AgentProfiles.DisplayName(f.Agent)} session {f.SessionId}\n{f.Cwd}",
             SearchText = $"{title} {f.Cwd} {AgentProfiles.DisplayName(f.Agent)} {AgentProfiles.ShortName(f.Agent)}",
             ReopenTooltip = "Continue its conversation in a new tab",
@@ -315,17 +315,6 @@ public partial class HistoryView : UserControl
     private static string Sessions(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
-
-    internal static string Ago(DateTime when)
-    {
-        var age = DateTime.Now - when;
-        if (age < TimeSpan.FromMinutes(1)) return "just now";
-        if (age < TimeSpan.FromHours(1)) return $"{(int)age.TotalMinutes} min ago";
-        if (when.Date == DateTime.Today) return $"today {when:HH:mm}";
-        if (when.Date == DateTime.Today.AddDays(-1)) return $"yesterday {when:HH:mm}";
-        if (age < TimeSpan.FromDays(7)) return $"{when:ddd HH:mm}";
-        return $"{when:MMM d}";
-    }
 
     private static T? Descendant<T>(DependencyObject root) where T : DependencyObject
     {

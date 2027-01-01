@@ -113,7 +113,7 @@ internal sealed class MemoryWindow : Window
         long context = tab?.Session?.Info.ContextTokens ?? 0;
         var parts = new List<string>
         {
-            state.Updated is { } at ? $"Updated {Ago(at)}, {state.Updates} time{(state.Updates == 1 ? "" : "s")} so far"
+            state.Updated is { } at ? $"Updated {When.Ago(at.LocalDateTime)}, {state.Updates} time{(state.Updates == 1 ? "" : "s")} so far"
                 : _keep.IsChecked == true ? "Not updated yet: it updates after the session's next turn" : "Off for this session",
             // Until the first update has measured it, how much of the context is conversation isn't known.
             context > 0 && state.Fixed is { } fixedPart ? $"conversation {WorkingMemory.Used(context, state) / 1000:N0}k of its {state.Budget / 1000:N0}k budget"
@@ -201,11 +201,4 @@ internal sealed class MemoryWindow : Window
     }
 
     private static Brush Res(string key) => (Brush)System.Windows.Application.Current.FindResource(key);
-
-    private static string Ago(DateTimeOffset at)
-    {
-        var span = DateTimeOffset.Now - at;
-        return span.TotalMinutes < 1 ? "just now" : span.TotalHours < 1 ? $"{(int)span.TotalMinutes} min ago"
-            : span.TotalDays < 1 ? $"{(int)span.TotalHours} h ago" : at.LocalDateTime.ToString("d MMM HH:mm");
-    }
 }

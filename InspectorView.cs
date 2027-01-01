@@ -10,6 +10,7 @@ using Agmen.Agents;
 using Agmen.Hosting;
 using Agmen.Inspect;
 using Agmen.Memory;
+using Agmen.Services;
 using Brush = System.Windows.Media.Brush;
 using Brushes = System.Windows.Media.Brushes;
 using Button = System.Windows.Controls.Button;
@@ -144,7 +145,7 @@ public sealed class InspectorView : UserControl
     private void UpdateStatus()
     {
         if (_reading is not null) return;
-        _status.Text = _data is null ? "" : $"read {Ago(_readAt)}";
+        _status.Text = _data is null ? "" : $"read {When.Ago(_readAt.LocalDateTime)}";
     }
 
     // ------------------------------------------------------------ the sections
@@ -183,7 +184,7 @@ public sealed class InspectorView : UserControl
         Fact(grid, "Folder", _tab!.Cwd, () => OpenPath(_tab.Cwd));
         Fact(grid, "Conversation", d.SessionId ?? _tab.SessionId);
         Fact(grid, "Transcript", d.Transcript is null ? null : $"{d.Transcript}  ({Size(d.TranscriptBytes)})", d.Transcript is { } t ? () => OpenPath(t, select: true) : null);
-        Fact(grid, "Started", d.Started is { } s ? $"{s.ToLocalTime():MMM d, h:mm tt}  ({Ago(s)})" : null);
+        Fact(grid, "Started", d.Started is { } s ? $"{When.At(s.LocalDateTime)}  ({When.Ago(s.LocalDateTime)})" : null);
         Fact(grid, "Turns", d.Turns > 0 ? $"{d.Turns:N0} {(d.Turns == 1 ? "message" : "messages")} from you or other sessions, {d.Usage.Count:N0} {(d.Usage.Count == 1 ? "request" : "requests")} to the model" : null);
         Fact(grid, "Context", ContextLine(d));
         Fact(grid, "Output", d.OutputTotal > 0 ? $"{d.OutputTotal:N0} tokens written by the model" : null);
@@ -407,7 +408,7 @@ public sealed class InspectorView : UserControl
 
         double perChar = PerChar(d);
         var rows = d.Entries.Select((e, i) => (e, i)).Where(x => _filter is null || x.e.Kind == _filter).Select(x => new Row(
-            x.e.At?.ToLocalTime().ToString("MMM d HH:mm:ss") ?? "",
+            x.e.At is { } at ? When.Exactly(at.LocalDateTime) : "",
             KindName(x.e.Kind), x.e.Name ?? "",
             x.e.Counted == 0 ? "" : $"~{x.e.Counted * perChar:N0}",
             Preview(x.e.Text, 160),
@@ -442,7 +443,7 @@ public sealed class InspectorView : UserControl
             var e = row.Entry;
             detail.Text = $"{KindName(e.Kind)}{(e.Name is { } n ? $"  ·  {n}" : "")}  ·  {e.Chars:N0} characters"
                 + (e.Counted != e.Chars ? $", of which the model sees about {e.Counted:N0}" : "")
-                + (e.At is { } at ? $"  ·  {at.ToLocalTime():MMM d HH:mm:ss}" : "") + "\n\n" + e.Text;
+                + (e.At is { } at ? $"  ·  {When.Exactly(at.LocalDateTime)}" : "") + "\n\n" + e.Text;
         };
         SelectSoon();
         void SelectSoon() => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
@@ -459,10 +460,10 @@ public sealed class InspectorView : UserControl
         <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
           <Grid Opacity="{Binding Opacity}" Margin="0,1">
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="112"/><ColumnDefinition Width="98"/><ColumnDefinition Width="170"/>
+              <ColumnDefinition Width="138"/><ColumnDefinition Width="98"/><ColumnDefinition Width="170"/>
               <ColumnDefinition Width="64"/><ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Time}" Foreground="#FF8A8A9A" FontFamily="Cascadia Mono, Consolas" FontSize="11" Margin="0,DROP,0,0"/>
+            <TextBlock Text="{Binding Time}" Foreground="#FF8A8A9A" FontFamily="Cascadia Mono, Consolas" FontSize="11" Margin="0,DROP,8,0" TextTrimming="CharacterEllipsis"/>
             <TextBlock Grid.Column="1" Text="{Binding Kind}" Foreground="{Binding KindBrush}" FontSize="11.5"/>
             <TextBlock Grid.Column="2" Text="{Binding Name}" FontFamily="Cascadia Mono, Consolas" FontSize="11" Margin="0,DROP,10,0" TextTrimming="CharacterEllipsis"/>
             <TextBlock Grid.Column="3" Text="{Binding Size}" Foreground="#FF8A8A9A" FontFamily="Cascadia Mono, Consolas" FontSize="11" TextAlignment="Right" Margin="0,DROP,12,0"/>
@@ -540,7 +541,7 @@ public sealed class InspectorView : UserControl
             Canvas.SetTop(dot, p.Y - 4);
             dot.Visibility = Visibility.Visible;
             var u = usage[i];
-            tip.Text = $"Request {i + 1:N0}{(u.At is { } at ? $" at {at.ToLocalTime():MMM d HH:mm:ss}" : "")}:  {u.Context:N0} tokens in the context, {u.Output:N0} written";
+            tip.Text = $"Request {i + 1:N0}{(u.At is { } at ? $" at {When.Exactly(at.LocalDateTime)}" : "")}:  {u.Context:N0} tokens in the context, {u.Output:N0} written";
             tip.Foreground = Res("TextPrimary");
         };
         canvas.MouseLeave += (_, _) => { cross.Visibility = dot.Visibility = Visibility.Collapsed; };
@@ -613,13 +614,6 @@ public sealed class InspectorView : UserControl
         >= 1 << 10 => $"{bytes / 1024.0:N0} KB",
         _ => $"{bytes:N0} bytes",
     };
-
-    private static string Ago(DateTimeOffset at)
-    {
-        var span = DateTimeOffset.Now - at;
-        return span.TotalSeconds < 60 ? "just now" : span.TotalMinutes < 60 ? $"{span.TotalMinutes:N0} min ago"
-            : span.TotalHours < 48 ? $"{span.TotalHours:N0} h ago" : $"{span.TotalDays:N0} days ago";
-    }
 
     private static UIElement Page(UIElement content) => new ScrollViewer
     {

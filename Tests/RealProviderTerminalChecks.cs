@@ -13,6 +13,8 @@ namespace Agmen.Tests;
 /// <summary>Opt-in local CLI checks. No test presses Enter, grants workspace trust, or sends a model request.</summary>
 internal static class RealProviderTerminalChecks
 {
+    private const string RoundTrips = "All round trips passed.";
+
     internal static void Run()
     {
         var missing = AgentProfiles.All.Where(a => !AgentProfiles.IsInstalled(a)).Select(AgentProfiles.DisplayName).ToList();
@@ -42,7 +44,7 @@ internal static class RealProviderTerminalChecks
         Console.WriteLine(result);
         if ((await output).Length != 0 || (await errors).Length != 0)
             throw new Exception($"{name}: CLI output escaped the pseudoconsole.");
-        if (host.ExitCode != 0 || !result.Contains("All four round trips passed.", StringComparison.Ordinal))
+        if (host.ExitCode != 0 || !result.Contains(RoundTrips, StringComparison.Ordinal))
             throw new Exception($"{name}: one or more provider checks failed.");
         // Provider helpers and OpenConsole may take a moment to release their working directory.
         var project = Path.Combine(new WorkspaceIdentity(AppPaths.FamilyName, name).DataDir, "project");
@@ -66,16 +68,15 @@ internal static class RealProviderTerminalChecks
         string project = Directory.CreateDirectory(AppPaths.PathOf("project")).FullName;
         var saved = AgentProfiles.All.Select(a => new SavedTab(Guid.NewGuid(), project, null, null, false, Agent: AgentProfiles.Id(a))).ToList();
         WorkspaceStore.Save(new WorkspaceState { Tabs = saved, Selected = saved[0].Id });
+        Aside.Keep();
         Dispatcher.CurrentDispatcher.InvokeAsync(async () =>
         {
             try
             {
                 var window = Application.Current.Windows.OfType<WorkspaceWindow>().Single();
-                window.Opacity = 0;
-                window.ShowInTaskbar = false;
                 var results = await Task.WhenAll(window.Tabs.Select(CheckTab));
                 var lines = results.Select(r => $"{name} / {r.Agent}: {r.Status}").ToList();
-                if (results.Length == 4 && results.All(r => r.Passed)) lines.Add("All four round trips passed.");
+                if (results.Length == AgentProfiles.All.Length && results.All(r => r.Passed)) lines.Add(RoundTrips);
                 File.WriteAllLines(report, lines);
                 window.ShutdownTabs();
             }

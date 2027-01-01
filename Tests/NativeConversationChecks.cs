@@ -17,6 +17,7 @@ internal static class NativeConversationChecks
     internal static void Run()
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        Aside.Keep();
         // Load the actual workspace styles without starting the tray app, monitor or control pipe.
         app.Resources = new ResourceDictionary { Source = new Uri("pack://application:,,,/Agmen;component/Theme.xaml") };
         ExceptionDispatchInfo? failure = null;
@@ -26,7 +27,7 @@ internal static class NativeConversationChecks
             try
             {
                 Restore();
-                workspace = new WorkspaceWindow { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+                workspace = new WorkspaceWindow();
                 workspace.Show();
                 await Exercise(workspace);
             }
@@ -48,7 +49,7 @@ internal static class NativeConversationChecks
         var child = new SavedTab(Guid.NewGuid(), cwd, "its-child", "child", true, ParentId: unsupported.Id);
         var gone = new SavedTab(Guid.NewGuid(), Path.Combine(cwd, "unplugged"), "on-a-drive", "elsewhere", false, Agent: "codex");
         WorkspaceStore.Save(new WorkspaceState { Tabs = [unsupported, child, gone], PrimaryAgent = "kimi" });
-        var ws = new WorkspaceWindow { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+        var ws = new WorkspaceWindow();
         string? told = null;
         ws.BackgroundNotice += text => told = text;
         try

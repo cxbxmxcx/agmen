@@ -58,6 +58,7 @@ internal static class Program
             ("registry", null, RegistryLookupChecks.Run),
             ("prompt-input", null, PromptInputChecks.Run),
             ("git", null, GitChecks.Run),
+            ("times", null, TimeChecks.Run),
             ("plugins", null, PluginChecks.Run),
             ("flows", null, FlowChecks.Run),
             ("tabs", null, WorkspaceChecks.Run),

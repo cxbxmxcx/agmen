@@ -87,10 +87,11 @@ internal static class RedirectedTerminalChecks
 
     internal static void RunCodexStateHost(string marker)
     {
+        Aside.Keep();
         Dispatcher.CurrentDispatcher.InvokeAsync(async () =>
         {
             var tab = new HostedTab(Path.GetDirectoryName(marker)!, null, agent: Agmen.Agents.AgentKind.Codex);
-            var probe = new Window { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+            var probe = new Window();
             var seen = new List<string>();
             try
             {
@@ -120,11 +121,12 @@ internal static class RedirectedTerminalChecks
 
     internal static void RunHost(string marker)
     {
+        Aside.Keep();
         // Exercise Program.Main, including mode selection, without depending on an installed agent.
         Dispatcher.CurrentDispatcher.InvokeAsync(async () =>
         {
             var tab = new HostedTab(Path.GetDirectoryName(marker)!, null);
-            var probe = new Window { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+            var probe = new Window();
             try
             {
                 probe.Content = tab.StartTerminal($"\"{TestExe}\" --terminal-stdio-child \"{marker}\"");

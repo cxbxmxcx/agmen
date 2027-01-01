@@ -24,6 +24,7 @@ internal static class TerminalReaderChecks
         // A dispatcher runs only once on a thread, and other checks need the main one.
         var ui = new Thread(() =>
         {
+            Aside.Keep();
             Dispatcher.CurrentDispatcher.InvokeAsync(async () =>
             {
                 try { await Exercise(); }
@@ -47,7 +48,7 @@ internal static class TerminalReaderChecks
     private static async Task Exercise()
     {
         var grid = new Grid();
-        var window = new Window { Content = grid, ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+        var window = new Window { Content = grid };
         window.Show();
         var read = new ConcurrentDictionary<IntPtr, TextPatternRange>();
         using var stop = new CancellationTokenSource();

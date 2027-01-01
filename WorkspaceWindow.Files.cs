@@ -143,7 +143,7 @@ public partial class WorkspaceWindow
             < 1024L * 1024 * 1024 => $"{file.Size / (1024.0 * 1024):0.0} MB",
             _ => $"{file.Size / (1024.0 * 1024 * 1024):0.0} GB",
         };
-        var sent = file.SentAt?.LocalDateTime is not { } at ? "" : at.Date == DateTime.Today ? at.ToString("HH:mm") : at.ToString("MMM d, HH:mm");
+        var sent = file.SentAt is { } at ? When.At(at.LocalDateTime) : "";
         return string.Join(" · ", new[] { size, sent }.Where(s => s.Length > 0));
     }
 
