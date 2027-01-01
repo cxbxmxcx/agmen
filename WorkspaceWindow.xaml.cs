@@ -468,7 +468,7 @@ public partial class WorkspaceWindow : Window
     private void StartTab(HostedTab tab)
     {
         var watch = Stopwatch.StartNew();
-        if (tab.Terminal is { } old) TerminalHost.Children.Remove(old);
+        tab.ReleaseTerminal();
         try { PrepareAgent(tab); }
         catch (Exception ex)
         {
@@ -647,8 +647,7 @@ public partial class WorkspaceWindow : Window
         void Remove(HostedTab t)
         {
             RememberNativeHandoff(t);
-            t.Stop();
-            if (t.Terminal is { } ctl) TerminalHost.Children.Remove(ctl);
+            t.ReleaseTerminal();
             _tabs.Remove(t);
             Log.Write($"closed tab {t.Title} ({t.SessionId})");
         }
@@ -1284,7 +1283,7 @@ public partial class WorkspaceWindow : Window
     public void ShutdownTabs()
     {
         SaveNow();
-        foreach (var tab in _tabs) tab.Stop();
+        foreach (var tab in _tabs) tab.ReleaseTerminal();
         Log.Write($"shutdown: stopped {_tabs.Count} tabs");
         ComponentDispatcher.ThreadFilterMessage -= OnThreadFilterMessage;
         _allowClose = true;

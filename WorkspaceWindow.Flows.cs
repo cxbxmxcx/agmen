@@ -329,8 +329,7 @@ public partial class WorkspaceWindow
             SessionHistory.Record([new HistoryEntry(tab.Id, AgentProfiles.Id(tab.Agent), tab.Cwd, id, tab.Title, DateTimeOffset.Now,
                 tab.ParentId, ParentOf(tab)?.Title, tab.HasCategory ? tab.Category.ToString() : null, tab.HasNote ? tab.Note : null, tab.HandoffId)]);
         RememberNativeHandoff(tab);
-        tab.Stop();
-        if (tab.Terminal is { } ctl) TerminalHost.Children.Remove(ctl);
+        tab.ReleaseTerminal();
         _tabs.Remove(tab);
         ReorderTree();
         RefreshTree();

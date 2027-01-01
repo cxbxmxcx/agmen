@@ -36,41 +36,49 @@ internal static class Program
         Directory.CreateDirectory(scratch);
         // Workflows are put away in the app, but their checks still run.
         Agmen.Flows.FlowFeature.Enabled = true;
+        // --only names the groups to run, such as --only inspect,transfer. Without it, all run but the last two kinds.
+        int at = Array.IndexOf(args, "--only");
+        var only = at >= 0 && at + 1 < args.Length ? args[at + 1].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : null;
+        (string Name, string? Needs, Action Run)[] checks =
+        [
+            ("sessions", null, WorkspaceSessionChecks.Run),
+            ("workspaces", null, NamedWorkspaceChecks.Run),
+            ("transfer", null, TransferChecks.Run),
+            ("memory", null, MemoryChecks.Run),
+            ("inspect", null, InspectChecks.Run),
+            ("persistence", null, PersistenceChecks.Run),
+            ("history", null, HistoryChecks.Run),
+            ("history-tree", null, HistoryTreeChecks.Run),
+            ("links", null, LinkChecks.Run),
+            ("update", null, UpdateChecks.Run),
+            ("usage", null, TranscriptUsageChecks.Run),
+            ("files", null, SentFileChecks.Run),
+            ("restore-lookup", null, RestoreLookupChecks.Run),
+            ("registry", null, RegistryLookupChecks.Run),
+            ("prompt-input", null, PromptInputChecks.Run),
+            ("plugins", null, PluginChecks.Run),
+            ("flows", null, FlowChecks.Run),
+            ("tabs", null, WorkspaceChecks.Run),
+            ("sharing", null, SharingChecks.Run),
+            ("identity", null, IdentityChecks.Run),
+            ("antigravity-hooks", null, AntigravityHookChecks.Run),
+            ("activity", null, SessionActivityChecks.Run),
+            ("routing", null, WorkspaceRoutingChecks.Run),
+            ("codex-identity", null, CodexIdentityChecks.Run),
+            ("codex-state", null, CodexStateChecks.Run),
+            ("terminal", "--native", RedirectedTerminalChecks.Run),
+            ("terminal-codex", "--native", RedirectedTerminalChecks.RunCodexState),
+            ("terminal-readers", "--native", TerminalReaderChecks.Run),
+            ("conversations", "--native", NativeConversationChecks.Run),
+            ("update-script", "--native", UpdateChecks.RunScript),
+            ("providers", "--real-providers", RealProviderTerminalChecks.Run),
+        ];
+        if (only?.FirstOrDefault(name => checks.All(c => c.Name != name)) is { } unknown)
+            throw new ArgumentException($"There is no group '{unknown}'. Groups: {string.Join(", ", checks.Select(c => c.Name))}.");
         try
         {
-            WorkspaceSessionChecks.Run();
-            NamedWorkspaceChecks.Run();
-            TransferChecks.Run();
-            MemoryChecks.Run();
-            InspectChecks.Run();
-            PersistenceChecks.Run();
-            HistoryChecks.Run();
-            HistoryTreeChecks.Run();
-            LinkChecks.Run();
-            UpdateChecks.Run();
-            TranscriptUsageChecks.Run();
-            SentFileChecks.Run();
-            RestoreLookupChecks.Run();
-            RegistryLookupChecks.Run();
-            PromptInputChecks.Run();
-            PluginChecks.Run();
-            FlowChecks.Run();
-            WorkspaceChecks.Run();
-            SharingChecks.Run();
-            IdentityChecks.Run();
-            AntigravityHookChecks.Run();
-            SessionActivityChecks.Run();
-            WorkspaceRoutingChecks.Run();
-            CodexIdentityChecks.Run();
-            CodexStateChecks.Run();
-            if (args.Contains("--native"))
-            {
-                RedirectedTerminalChecks.Run();
-                RedirectedTerminalChecks.RunCodexState();
-                NativeConversationChecks.Run();
-                UpdateChecks.RunScript();
-            }
-            if (args.Contains("--real-providers")) RealProviderTerminalChecks.Run();
+            foreach (var check in checks)
+                if (only?.Contains(check.Name) ?? (check.Needs is null || args.Contains(check.Needs))) check.Run();
             Console.WriteLine("Conversation checks passed.");
         }
         finally

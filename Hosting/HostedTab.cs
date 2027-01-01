@@ -221,6 +221,7 @@ public sealed class HostedTab : INotifyPropertyChanged
         ConfirmedTranscript = null;
         ActivityVersion++;
 
+        TerminalProviders.Watch();
         var ctl = new EasyTerminalControl
         {
             StartupCommandLine = commandLine,
@@ -234,9 +235,10 @@ public sealed class HostedTab : INotifyPropertyChanged
         ctl.ConPTYTerm.InterceptOutputToUITerminal = WatchOutput;
         // The library starts two output readers and keeps whichever runs first. When its start
         // thread wins, that thread never gets to close the console host, so every ended session
-        // left an OpenConsole.exe behind. Hold the start thread until the terminal's reader runs.
+        // left an OpenConsole.exe behind. Hold the start thread until the terminal's reader runs,
+        // which it never does when the tab has closed in the meantime.
         var term = ctl.ConPTYTerm;
-        term.TermReady += (_, _) => SpinWait.SpinUntil(() => term.ReadLoopStarted, TimeSpan.FromSeconds(5));
+        term.TermReady += (_, _) => SpinWait.SpinUntil(() => term.ReadLoopStarted || Terminal != ctl, TimeSpan.FromSeconds(5));
 
         if (!string.IsNullOrEmpty(Session?.Name)) KnownTitle = Session.Name;
         Terminal = ctl;
@@ -415,10 +417,53 @@ public sealed class HostedTab : INotifyPropertyChanged
     /// <summary>Kill the session's process, if one is running.</summary>
     public void Stop()
     {
-        var term = Terminal?.ConPTYTerm;
-        try { term?.StopExternalTermOnly(); }
-        catch (Exception ex) { Log.Write($"tab {ShortId}: stop failed: {ex.Message}"); }
-        if (term is not null) _ = CloseConsoleAsync(term);
+        if (Terminal?.ConPTYTerm is not { } term) return;
+        // The control creates the process on another thread. One that isn't there yet must not outlive its tab.
+        if (term.Process is null) term.TermReady += (_, _) => Kill();
+        Kill();
+
+        void Kill()
+        {
+            try { term.StopExternalTermOnly(); }
+            catch (Exception ex) { Log.Write($"tab {ShortId}: stop failed: {ex.Message}"); }
+            _consoleClosed = CloseConsoleAsync(term);
+        }
+    }
+
+    private Task _consoleClosed = Task.CompletedTask;
+
+    /// <summary>
+    /// Stop the process and take its terminal off the window for good. Programs that read the
+    /// terminal, such as a screen reader, are cut off at once. The terminal itself goes when its
+    /// console has closed and nothing writes to it any more.
+    /// </summary>
+    internal void ReleaseTerminal()
+    {
+        if (Terminal is not { } ctl) return;
+        Stop();
+        var term = ctl.ConPTYTerm;
+        var closed = _consoleClosed;
+        var host = FindHwndHost(ctl);
+        Terminal = null;
+        _hwnd = IntPtr.Zero;
+        (ctl.Parent as System.Windows.Controls.Panel)?.Children.Remove(ctl);
+        ctl.Terminal.Connection = null;   // its console's last output goes nowhere
+        if (host is null || host.Handle == IntPtr.Zero) return;   // it never got a window
+        TerminalProviders.Disconnect(host.Handle);
+        _ = DestroyAsync();
+
+        async Task DestroyAsync()
+        {
+            try
+            {
+                await closed;
+                // The thread that reads the console closes this stream as it ends.
+                for (int i = 0; i < 100 && term.ConsoleOutStream is { CanRead: true }; i++) await Task.Delay(50);
+                if (term.ConsoleOutStream is { CanRead: true }) Log.Write($"tab {ShortId}: its console is still being read, so its terminal stays in memory");
+                else TerminalProviders.Destroy(host);
+            }
+            catch (Exception ex) { Log.Write($"tab {ShortId}: couldn't destroy its terminal: {ex.Message}"); }
+        }
     }
 
     /// <summary>

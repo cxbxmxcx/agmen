@@ -121,7 +121,7 @@ public partial class WorkspaceWindow
         int index = _tabs.IndexOf(tab);
         foreach (var t in Enumerable.Reverse(branch))
         {
-            if (t.Terminal is { } ctl) TerminalHost.Children.Remove(ctl);
+            t.ReleaseTerminal();
             _tabs.Remove(t);
             _state.Flows?.Remove(t.Id);
         }

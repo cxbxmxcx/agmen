@@ -110,7 +110,7 @@ internal static class RedirectedTerminalChecks
             }
             finally
             {
-                tab.Stop();
+                tab.ReleaseTerminal();
                 probe.Close();
                 Application.Current.Shutdown();
             }
@@ -135,7 +135,7 @@ internal static class RedirectedTerminalChecks
             }
             finally
             {
-                tab.Stop();
+                tab.ReleaseTerminal();
                 probe.Close();
                 Application.Current.Shutdown();
             }

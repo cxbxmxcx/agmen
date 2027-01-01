@@ -86,7 +86,7 @@ public static class Worktrees
 
     internal static string Git(string dir, params string[] args)
     {
-        var start = new ProcessStartInfo("git") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        var start = new ProcessStartInfo("git") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add("-C");
         start.ArgumentList.Add(dir);
         foreach (var a in args) start.ArgumentList.Add(a);
@@ -95,6 +95,7 @@ public static class Worktrees
         catch (System.ComponentModel.Win32Exception) { throw new PluginError("git isn't installed or isn't on PATH."); }
         using (process)
         {
+            process.StandardInput.Close();   // git must not wait on whatever input this process has
             var output = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEndAsync();
             if (!process.WaitForExit(30_000))

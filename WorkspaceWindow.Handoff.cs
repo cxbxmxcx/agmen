@@ -170,8 +170,7 @@ public partial class WorkspaceWindow
         {
             if (!complete.TrySetException(error)) return;
             if (_tabs.Contains(next)) return;
-            next.Stop();
-            if (next.Terminal is { } ctl) TerminalHost.Children.Remove(ctl);
+            next.ReleaseTerminal();
         }
         void ClosedDuringStart(object? sender, EventArgs e) =>
             Reject(new InvalidOperationException("The workspace closed while the agent was starting."));
@@ -342,7 +341,7 @@ public partial class WorkspaceWindow
             CopyTabDetails(source, replacement);
             ReplaceTab(source, replacement);
             stopping = source.StopForRestartAsync(TimeSpan.FromSeconds(5));
-            if (source.Terminal is { } old) TerminalHost.Children.Remove(old);
+            source.ReleaseTerminal();
             RememberNativeHandoff(source);
             if (source.IsPrimary)
             {
