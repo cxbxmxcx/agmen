@@ -232,8 +232,10 @@ public sealed class SessionInspection
                 foreach (var n in Strings(a, "addedNames")) Deferred.Add(n);
                 foreach (var n in Strings(a, "removedNames")) Deferred.Remove(n);
                 break;
-            case "skill_listing":
-                Skills = Str(a, "content") ?? Skills;
+            // A whole list first, and then what came later, such as the skills of a server that took a moment to connect.
+            case "skill_listing" when Str(a, "content") is { } listed:
+                bool whole = !a.TryGetProperty("isInitial", out var initial) || initial.ValueKind == JsonValueKind.True;
+                Skills = whole || Skills is null ? listed : Skills + "\n\n" + listed;
                 break;
             case "instructions" when a.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array:
                 foreach (var f in files.EnumerateArray())

@@ -258,7 +258,7 @@ public partial class WorkspaceWindow
             foreach (var candidate in _tabs.Where(c => c != tab && c.Id != tab.ParentId && CanMoveUnder(tab, c)))
             {
                 var parent = candidate;
-                var item = new MenuItem { Header = new string(' ', DepthOf(parent) * 3) + parent.DisplayTitle };
+                var item = new MenuItem { Header = new string(' ', DepthOf(parent) * 3) + parent.DisplayTitle.Replace("_", "__") };
                 item.Click += (_, _) => MoveUnder(tab, parent);
                 moveUnder.Items.Add(item);
             }

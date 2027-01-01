@@ -39,6 +39,13 @@ internal static class LinkChecks
         Check(Links.At(prose, prose.IndexOf("11/28", StringComparison.Ordinal) + 1) is null, "a date");
         Check(Links.At("Edited Hosting/HistoryTree.cs today", 2) is null, "a click beside a link");
 
+        // A session's own folder is one link where the text names it, spaces and all.
+        const string spaced = @"C:\My Drive\Course notes";
+        Check(Links.Find(spaced + "   ·   closed 2 h ago, see docs/a.md", spaced) is [{ Target: spaced, Start: 0 }, { Target: "docs/a.md" }], "a folder with spaces");
+        Check(Links.Find(@"Codex in " + spaced, spaced) is [{ Target: spaced, Start: 9 }], "a folder with spaces at the end of the text");
+        Check(Links.Find(spaced + @"\a.md", spaced) is [{ Target: @"C:\My" }, ..], "a longer path isn't the folder");
+        Check(Links.Find(@"in \\server\my share", @"\\server\my share").Count == 0, "a folder on a network share");
+
         // Network shares are never links.
         Check(Links.Find(@"\\server\share\file.txt and //server/share/file.txt").Count == 0
               && Links.At(@"\\server\share\file.txt", 4) is null, "a network share");

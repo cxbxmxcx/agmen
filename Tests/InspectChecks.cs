@@ -32,6 +32,9 @@ internal static class InspectChecks
             """{"type":"api-request-shape","version":"2.1.400","shape":{"system":[{"type":"text","text":"You are Claude Code."},{"type":"text","text":"Be brief."}],"tools":[{"name":"Bash","description":"Run a command\nmore"},{"name":"mcp__agmen__whoami","description":"Who am I"}]}}""",
             """{"type":"attachment","attachment":{"type":"deferred_tools_delta","addedNames":["WebSearch","Monitor"]},"rendered":[{"content":"<system-reminder>WebSearch, Monitor</system-reminder>"}]}""",
             """{"type":"attachment","attachment":{"type":"instructions","files":[{"path":"C:\\p\\CLAUDE.md","type":"Project","content":"rules"}]}}""",
+            """{"type":"attachment","attachment":{"type":"skill_listing","content":"- old: gone","isInitial":true}}""",
+            """{"type":"attachment","attachment":{"type":"skill_listing","content":"- review: Review code","isInitial":true}}""",
+            """{"type":"attachment","attachment":{"type":"skill_listing","content":"- deploy: From a server","isInitial":false}}""",
             """{"type":"user","timestamp":"2026-12-18T10:00:00Z","message":{"role":"user","content":"Fix the bug"}}""",
             """{"type":"assistant","message":{"id":"m1","model":"claude-opus-5-5","content":[{"type":"thinking","thinking":"hmm"}],"usage":{"input_tokens":2,"cache_read_input_tokens":1000,"cache_creation_input_tokens":8,"output_tokens":5}}}""",
             """{"type":"assistant","message":{"id":"m1","model":"claude-opus-5-5","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}},{"type":"tool_use","id":"t2","name":"Read","input":{}}],"usage":{"input_tokens":2,"cache_read_input_tokens":1000,"cache_creation_input_tokens":8,"output_tokens":5}}}""",
@@ -45,6 +48,7 @@ internal static class InspectChecks
         Check(s.SystemPrompt == "You are Claude Code.\n\nBe brief." && s.Mode == "auto" && s.Version == "2.1.400" && s.Model == "claude-opus-5-5" && s.CostUsd == 1.25, "Claude: the settings and system prompt are read");
         Check(s.Tools.Count == 2 && s.Tools.Single(t => t.Name == "mcp__agmen__whoami").Group == "agmen" && s.Tools.Single(t => t.Name == "Bash").Description == "Run a command", "Claude: the tools sent, by server");
         Check(s.Deferred.SetEquals(["WebSearch", "Monitor"]) && s.LoadedFiles.Contains(@"C:\p\CLAUDE.md"), "Claude: deferred tools and loaded files");
+        Check(s.Skills == "- review: Review code\n\n- deploy: From a server", "Claude: the skills are the last whole list and what came after it");
         Check(s.Usage.Count == 2 && s.Usage[0].Context == 1010 && s.ContextNow == 3001, "Claude: one usage per message, from all its input");
         Check(!s.Entries.Any(e => e.Text.Contains("subagent")) && s.Turns == 1, "Claude: a subagent's records aren't the session's");
         var result = s.Entries.First(e => e.Kind == EntryKind.ToolResult);

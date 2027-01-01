@@ -204,28 +204,30 @@ public static class RestoreService
     {
         var sessionId = Path.GetFileNameWithoutExtension(file);
         if (!Guid.TryParse(sessionId, out _)) return null;
-        var (cwd, entrypoint, slug) = ReadTranscriptMeta(file);
+        var (cwd, entrypoint, title) = ReadTranscriptMeta(file);
         if (cwd is null || !Directory.Exists(cwd)) return null;
         if (entrypoint is not null && entrypoint != "cli") return null;
-        return new Entry(sessionId, cwd, slug ?? Path.GetFileName(cwd.TrimEnd('\\', '/')));
+        return new Entry(sessionId, cwd, title ?? Path.GetFileName(cwd.TrimEnd('\\', '/')));
     }
 
     /// <summary>
-    /// Pull cwd / entrypoint / slug from a transcript without reading the whole file: most
+    /// Pull cwd / entrypoint / title from a transcript without reading the whole file: most
     /// records carry them, so the tail usually suffices and the head is the fallback. A
     /// record's cwd follows the session's shell as it changes directory, so prefer one that
     /// matches the project folder the transcript lives in: that is where the session started,
     /// and where it should resume.
     /// </summary>
-    private static (string? Cwd, string? Entrypoint, string? Slug) ReadTranscriptMeta(string path)
+    private static (string? Cwd, string? Entrypoint, string? Title) ReadTranscriptMeta(string path)
     {
         var projectSlug = Path.GetFileName(Path.GetDirectoryName(path)) ?? "";
-        (string? Cwd, string? Entrypoint, string? Slug)? fallback = null;
+        (string? Cwd, string? Entrypoint)? fallback = null;
+        string? title = null;
         foreach (bool fromEnd in new[] { true, false })
         {
             var chunk = ReadChunk(path, fromEnd);
             if (chunk is null) continue;
             var lines = chunk.Split('\n');
+            title ??= TitleIn(lines);
             for (int n = 0; n < lines.Length; n++)
             {
                 var line = lines[fromEnd ? lines.Length - 1 - n : n];
@@ -236,14 +238,36 @@ public static class RestoreService
                     var r = doc.RootElement;
                     string? cwd = GetStr(r, "cwd");
                     if (cwd is null) continue;
-                    var meta = (cwd, GetStr(r, "entrypoint"), GetStr(r, "slug"));
-                    if (System.Text.RegularExpressions.Regex.Replace(cwd, "[^A-Za-z0-9]", "-") == projectSlug) return meta;
-                    fallback ??= meta;
+                    var entrypoint = GetStr(r, "entrypoint");
+                    if (System.Text.RegularExpressions.Regex.Replace(cwd, "[^A-Za-z0-9]", "-") == projectSlug) return (cwd, entrypoint, title);
+                    fallback ??= (cwd, entrypoint);
                 }
                 catch (JsonException) { /* partial line at chunk boundary */ }
             }
         }
-        return fallback ?? (null, null, null);
+        return (fallback?.Cwd, fallback?.Entrypoint, title);
+    }
+
+    /// <summary>
+    /// What Claude Code calls a session: the name its user gave it, or else the title Claude wrote.
+    /// Claude Code records them again as the session goes on, so the last ones count.
+    /// </summary>
+    private static string? TitleIn(string[] lines)
+    {
+        string? written = null;
+        for (int n = lines.Length - 1; n >= 0; n--)
+        {
+            if (lines[n].Length > 4096 || !lines[n].Contains("-title\"")) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(lines[n]);
+                var r = doc.RootElement;
+                if (GetStr(r, "type") == "custom-title" && GetStr(r, "customTitle") is { Length: > 0 } given) return given;
+                if (GetStr(r, "type") == "ai-title" && GetStr(r, "aiTitle") is { Length: > 0 } title) written ??= title;
+            }
+            catch (JsonException) { /* cut off at the chunk's start */ }
+        }
+        return written;
     }
 
     private static string? GetStr(JsonElement r, string name) =>

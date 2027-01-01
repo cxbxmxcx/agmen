@@ -70,6 +70,19 @@ internal static class RestoreLookupChecks
                 "recent sessions list a renamed project's session under its new folder");
 
             Check(RestoreService.FindSession(projects, Guid.NewGuid().ToString()) is null, "an unknown id finds nothing");
+
+            // A session goes by the last name its user gave it, else the last title Claude wrote, else its folder.
+            string NameAfter(params string[] records)
+            {
+                var id = Guid.NewGuid().ToString();
+                File.AppendAllText(Copy(id, older, DateTime.Now), string.Concat(records.Select(r => r + "\n")));
+                return RestoreService.FindSession(projects, id)!.Name;
+            }
+            const string first = """{"type":"ai-title","aiTitle":"Fix the cache","sessionId":"x"}""", later = """{"type":"ai-title","aiTitle":"Fix the cache and its tests","sessionId":"x"}""",
+                given = """{"type":"custom-title","customTitle":"cache-fix","sessionId":"x"}""", talk = """{"type":"user","message":{"content":"{\"type\":\"custom-title\",\"customTitle\":\"not me\"}"}}""";
+            Check(NameAfter(first, later) == "Fix the cache and its tests", "a session goes by the last title Claude wrote");
+            Check(NameAfter(first, given, later, talk) == "cache-fix", "the name its user gave it comes first, and a message about titles isn't one");
+            Check(NameAfter() == "c-older", "a session without a title goes by its folder");
         }
         finally
         {

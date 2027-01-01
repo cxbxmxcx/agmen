@@ -20,9 +20,9 @@ public static class LinkText
     public static readonly DependencyProperty TextProperty = DependencyProperty.RegisterAttached(
         "Text", typeof(string), typeof(LinkText), new PropertyMetadata(null, (d, _) => Render(d)));
 
-    /// <summary>The folder a relative path is taken from, read when a link is clicked.</summary>
+    /// <summary>The folder a relative path is taken from. Where the text names it, that is a link too.</summary>
     public static readonly DependencyProperty FolderProperty = DependencyProperty.RegisterAttached(
-        "Folder", typeof(string), typeof(LinkText), new PropertyMetadata(null));
+        "Folder", typeof(string), typeof(LinkText), new PropertyMetadata(null, (d, _) => Render(d)));
 
     public static string? GetText(DependencyObject d) => (string?)d.GetValue(TextProperty);
     public static void SetText(DependencyObject d, string? value) => d.SetValue(TextProperty, value);
@@ -40,7 +40,7 @@ public static class LinkText
         var text = GetText(block) ?? "";
         block.Inlines.Clear();
         int at = 0;
-        foreach (var link in Links.Find(text))
+        foreach (var link in Links.Find(text, GetFolder(block)))
         {
             if (link.Start > at) block.Inlines.Add(new Run(text[at..link.Start]));
             var hyperlink = new Hyperlink(new Run(text.Substring(link.Start, link.Length)))

@@ -30,9 +30,20 @@ internal static class Links
 
     /// <summary>
     /// The links in a text, to show as links. A relative path needs a folder separator and a file
-    /// extension, or a leading ./ or ../, so ordinary words such as and/or stay plain.
+    /// extension, or a leading ./ or ../, so ordinary words such as and/or stay plain. Where the
+    /// text names <paramref name="folder"/>, all of it is one link, spaces and all.
     /// </summary>
-    internal static List<TextLink> Find(string? text) => Scan(text ?? "", anyFile: false);
+    internal static List<TextLink> Find(string? text, string? folder = null)
+    {
+        var links = Scan(text ?? "", anyFile: false);
+        if (string.IsNullOrEmpty(text) || folder is null || !LooksLikePath(folder, anyFile: true)) return links;
+        int at = text.IndexOf(folder, StringComparison.OrdinalIgnoreCase), end = at + folder.Length;
+        if (at < 0 || end < text.Length && !char.IsWhiteSpace(text[end])) return links;
+        links.RemoveAll(l => l.Start < end && at < l.Start + l.Length);
+        links.Add(new TextLink(at, folder.Length, folder, IsWeb: false));
+        links.Sort((a, b) => a.Start.CompareTo(b.Start));
+        return links;
+    }
 
     /// <summary>
     /// The link at a column, for a click in a terminal. Any word that could name a file counts,
