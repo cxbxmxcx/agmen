@@ -83,7 +83,9 @@ public partial class WorkspaceWindow
         var text = new StringBuilder(AgentProfiles.DisplayName(tab.Agent));
         if (tab.Session?.ModelText is { Length: > 0 } model) text.Append(" · ").Append(model);
         if (tab.EffortText is { Length: > 0 } effort) text.Append(" · effort ").Append(effort);
-        text.Append(" · permissions: ").Append(tab.PermissionLabel.ToLowerInvariant());
+        // Only its first letter, so an agent's name in it keeps its capital.
+        var permissions = tab.PermissionLabel;
+        text.Append(" · permissions: ").Append(char.ToLowerInvariant(permissions[0])).Append(permissions, 1, permissions.Length - 1);
         return text.ToString();
     }
 

@@ -278,7 +278,7 @@ else {
     New-Item -ItemType Directory -Path $primaryDir -Force | Out-Null
     $primaryId = 'a9e00000-0000-4000-8000-000000000001'
 
-    # One tab, the primary, in a 1400 x 880 window: the size every screenshot uses.
+    # One tab, the primary, in a 1400 x 880 window.
     # In a saved tab, no agent means Claude Code.
     $agentId = if ($PrimaryAgent -in 'claude', 'none') { $null } else { $PrimaryAgent }
     $tabs = @()
@@ -301,10 +301,11 @@ else {
     }
     Write-File $workspaceFile ($workspace | ConvertTo-Json -Depth 5)
 
-    # Launch settings that keep a demo moving: edits go through, commands still ask.
+    # Launch settings that keep a demo moving: each agent reviews its own approvals, so a session
+    # stops for you only when it's asked to.
     $agents = [ordered]@{
-        claude = [ordered]@{ Model = 'sonnet'; Effort = $null; Permissions = 'acceptEdits' }
-        codex = [ordered]@{ Model = $null; Effort = 'low'; Permissions = 'on-request' }
+        claude = [ordered]@{ Model = 'sonnet'; Effort = $null; Permissions = 'auto' }
+        codex = [ordered]@{ Model = $null; Effort = 'low'; Permissions = 'approve-for-me' }
     }
     Write-File (Join-Path $dataDir 'agents.json') ($agents | ConvertTo-Json -Depth 5)
 }
@@ -325,7 +326,7 @@ Write-Host ''
 Write-Host 'The demo copy is starting with its primary session. Each agent asks once whether to trust a new folder.'
 Write-Host 'The prompts for each shot are in docs\launch\video-plan.md. The first one:'
 Write-Host ''
-Write-Host "  In $Root\weather-cli, start three children and tell me when they report back:" -ForegroundColor Yellow
-Write-Host '  a Codex session named api-tests to add pytest tests for forecast(), a Claude Code session' -ForegroundColor Yellow
-Write-Host '  named cache-fix, colored bug, to find why the cache never expires, and a Claude Code session' -ForegroundColor Yellow
-Write-Host "  named site-docs in $Root\weather-site to add install and usage sections to index.html." -ForegroundColor Yellow
+Write-Host "  In $Root\weather-cli, start a Codex session named api-tests to add pytest tests for forecast()," -ForegroundColor Yellow
+Write-Host '  and a Claude Code session named cache-fix, colored bug, to find why the cache never expires and' -ForegroundColor Yellow
+Write-Host "  fix it. In $Root\weather-site, start a Claude Code session named site-docs to add install and" -ForegroundColor Yellow
+Write-Host '  usage sections to index.html. Put a one-line summary on each card, and tell me when they report back.' -ForegroundColor Yellow

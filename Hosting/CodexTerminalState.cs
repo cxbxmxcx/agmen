@@ -14,14 +14,20 @@ public sealed class CodexTerminalState
     private const string Start = "\x1b]7501;";
     /// <summary>An announcement is short; anything longer that never ends isn't one.</summary>
     private const int MaxLength = 256;
+    /// <summary>The id of Codex's question whether to trust the folder.</summary>
+    private const string TrustId = "startup/trust";
 
     /// <summary>What Codex has announced and not cleared, by id; its own state is under "".</summary>
     private readonly Dictionary<string, string> _records = new(StringComparer.Ordinal);
     private string _carry = "";
     private volatile string? _status;
+    private volatile bool _asksTrust;
 
     /// <summary>"busy", "waiting" or "idle"; null until Codex has announced something, and after it cleared everything.</summary>
     public string? Status => _status;
+
+    /// <summary>What Codex waits for is whether the user trusts the folder.</summary>
+    public bool AsksTrust => _asksTrust;
 
     /// <summary>Take in what Codex wrote next. An announcement may be cut anywhere between two pieces of output.</summary>
     public void Read(string output)
@@ -65,6 +71,7 @@ public sealed class CodexTerminalState
             case "clear": _records.Remove(id); break;
             default: return;
         }
+        _asksTrust = _records.GetValueOrDefault(TrustId) == "waiting";
         _status = _records.ContainsValue("waiting") ? "waiting" : _records.GetValueOrDefault("");
     }
 }

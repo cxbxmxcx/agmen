@@ -564,8 +564,8 @@ public sealed class HostedTab : INotifyPropertyChanged
         FilesHiddenUpTo = hide ? SentFiles.Max(f => f.SentAt) ?? DateTimeOffset.Now : null;
 
     /// <summary>
-    /// Apply the latest registry data for this tab's process. Returns "finished" or
-    /// "waiting" when Claude has just handed the turn back to the user.
+    /// Apply the latest registry data for this tab's process. Returns "finished" or "waiting" when
+    /// the agent has just handed the turn back to the user, and "trust" when it asks about the folder.
     /// </summary>
     public string? UpdateFrom(SessionInfo info)
     {
@@ -638,7 +638,7 @@ public sealed class HostedTab : INotifyPropertyChanged
         if (status != "busy") _seenAtRest = true;
         _lastStatus = status;
         Raise(string.Empty);
-        return alert;
+        return alert == "waiting" && AsksTrust ? "trust" : alert;
     }
 
     public void Flag(string kind)
@@ -665,7 +665,7 @@ public sealed class HostedTab : INotifyPropertyChanged
     /// does, so pasted text can be wrapped and its line breaks do not send the message, and
     /// notice the agent asking whether to trust the folder. Runs on the pseudo-console read thread.
     /// </summary>
-    private void WatchOutput(ref Span<char> str)
+    internal void WatchOutput(ref Span<char> str)
     {
         var s = _tail + str.ToString();
         int on = s.LastIndexOf("\x1b[?2004h", StringComparison.Ordinal);
@@ -738,11 +738,12 @@ public sealed class HostedTab : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// The agent's question whether to trust the folder is on the screen. Claude registers its
-    /// session once it is answered. In a folder Antigravity trusts it is no question, but an
-    /// earlier conversation that talks of one.
+    /// The agent's question whether to trust the folder is on the screen. Codex says so itself. Claude
+    /// registers its session once it is answered. In a folder Antigravity trusts it is no question,
+    /// but an earlier conversation that talks of one.
     /// </summary>
-    private bool AsksTrust => _trustQuestionTaken && (Agent == AgentKind.Claude ? Session is null : !AgentReady);
+    private bool AsksTrust => Agent == AgentKind.Codex ? _codexState.AsksTrust
+        : _trustQuestionTaken && (Agent == AgentKind.Claude ? Session is null : !AgentReady);
 
     /// <summary>Paste text the way Windows Terminal does. The control itself would send Ctrl+V as a keystroke.</summary>
     /// <returns>False when the session can't take it yet, so the key goes on to the terminal as it is.</returns>
@@ -1473,11 +1474,17 @@ public sealed class HostedTab : INotifyPropertyChanged
     /// </summary>
     public void RefreshBadge(bool workGoesOn, bool inView)
     {
+        var question = AsksTrust ? "trust" : "waiting";
         if (!NeedsAttention)
         {
-            if (IsWaiting && !inView) Flag(AsksTrust ? "trust" : "waiting");
+            if (IsWaiting && !inView) Flag(question);
         }
-        else if (_attentionKind is "finished" or null ? workGoesOn : _attentionKind is "waiting" or "trust" && !IsWaiting) NeedsAttention = false;
+        else if (_attentionKind is "waiting" or "trust")
+        {
+            if (!IsWaiting) NeedsAttention = false;
+            else if (_attentionKind != question) Flag(question);   // it asks the next thing
+        }
+        else if (_attentionKind is "finished" or null && workGoesOn) NeedsAttention = false;
     }
 
     public string AttentionText => _attentionKind switch

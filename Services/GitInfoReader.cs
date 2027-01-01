@@ -12,39 +12,10 @@ public static class GitInfoReader
     {
         try
         {
-            // Walk up from cwd to find the repo root (.git dir, or .git file for worktrees).
-            string? dir = cwd;
-            string? gitPath = null;
-            while (!string.IsNullOrEmpty(dir))
-            {
-                var candidate = Path.Combine(dir, ".git");
-                if (Directory.Exists(candidate) || File.Exists(candidate)) { gitPath = candidate; break; }
-                dir = Path.GetDirectoryName(dir);
-            }
-            if (gitPath is null) return (null, null);
-
-            string gitDir = gitPath;
-            if (File.Exists(gitPath)) // worktree: ".git" is a file pointing at the real gitdir
-            {
-                var content = File.ReadAllText(gitPath).Trim();
-                if (!content.StartsWith("gitdir:")) return (null, null);
-                gitDir = content["gitdir:".Length..].Trim();
-                if (!Path.IsPathRooted(gitDir))
-                    gitDir = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(gitPath)!, gitDir));
-            }
-
-            string headFile = Path.Combine(gitDir, "HEAD");
+            if (Find(cwd) is not { } git) return (null, null);
+            string headFile = Path.Combine(git.GitDir, "HEAD");
             if (!File.Exists(headFile)) return (null, null);
             string head = File.ReadAllText(headFile).Trim();
-
-            // Worktrees keep shared refs in the main repo's .git (the "commondir").
-            string commonDir = gitDir;
-            string commonFile = Path.Combine(gitDir, "commondir");
-            if (File.Exists(commonFile))
-            {
-                var c = File.ReadAllText(commonFile).Trim();
-                commonDir = Path.IsPathRooted(c) ? c : Path.GetFullPath(Path.Combine(gitDir, c));
-            }
 
             if (!head.StartsWith("ref:"))
                 return ("detached", Short(head));
@@ -52,11 +23,11 @@ public static class GitInfoReader
             string refName = head[4..].Trim(); // e.g. refs/heads/main
             string branch = refName.StartsWith("refs/heads/") ? refName["refs/heads/".Length..] : refName;
 
-            string refFile = Path.Combine(commonDir, refName.Replace('/', Path.DirectorySeparatorChar));
+            string refFile = Path.Combine(git.CommonDir, refName.Replace('/', Path.DirectorySeparatorChar));
             if (File.Exists(refFile))
                 return (branch, Short(File.ReadAllText(refFile).Trim()));
 
-            string packed = Path.Combine(commonDir, "packed-refs");
+            string packed = Path.Combine(git.CommonDir, "packed-refs");
             if (File.Exists(packed))
                 foreach (var line in File.ReadLines(packed))
                     if (line.Length > 41 && line.EndsWith(" " + refName, StringComparison.Ordinal))
@@ -90,33 +61,8 @@ public static class GitInfoReader
         var result = new List<(string, string, string?)>();
         try
         {
-            string? dir = cwd;
-            string? gitPath = null;
-            while (!string.IsNullOrEmpty(dir))
-            {
-                var candidate = Path.Combine(dir, ".git");
-                if (Directory.Exists(candidate) || File.Exists(candidate)) { gitPath = candidate; break; }
-                dir = Path.GetDirectoryName(dir);
-            }
-            if (gitPath is null) return result;
-
-            string gitDir = gitPath;
-            if (File.Exists(gitPath))
-            {
-                var content = File.ReadAllText(gitPath).Trim();
-                if (!content.StartsWith("gitdir:")) return result;
-                gitDir = content["gitdir:".Length..].Trim();
-                if (!Path.IsPathRooted(gitDir))
-                    gitDir = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(gitPath)!, gitDir));
-                var commonFile = Path.Combine(gitDir, "commondir");
-                if (File.Exists(commonFile))
-                {
-                    var c = File.ReadAllText(commonFile).Trim();
-                    gitDir = Path.IsPathRooted(c) ? c : Path.GetFullPath(Path.Combine(gitDir, c));
-                }
-            }
-
-            var config = Path.Combine(gitDir, "config");
+            if (Find(cwd) is not { } git) return result;
+            var config = Path.Combine(git.CommonDir, "config");
             if (!File.Exists(config)) return result;
             string? remote = null;
             foreach (var raw in File.ReadLines(config))
@@ -138,6 +84,42 @@ public static class GitInfoReader
         }
         catch (Exception) { /* unreadable config: no remotes */ }
         return result;
+    }
+
+    /// <summary>
+    /// The top folder of the repository that holds this folder, and that of its main checkout.
+    /// They differ in a git worktree. Null outside a repository.
+    /// </summary>
+    public static (string Root, string Main)? Repository(string folder)
+    {
+        try
+        {
+            if (Find(folder) is not { } git) return null;
+            bool worktree = git.CommonDir != git.GitDir && Path.GetFileName(git.CommonDir) == ".git";
+            return (git.Root, worktree ? Path.GetDirectoryName(git.CommonDir)! : git.Root);
+        }
+        catch (Exception) { return null; }   // an unreadable folder counts as outside a repository
+    }
+
+    /// <summary>
+    /// The checkout that holds a folder: its top folder, its git folder, and the git folder with
+    /// the refs and the config, which a worktree shares with its repository ("commondir").
+    /// </summary>
+    private static (string Root, string GitDir, string CommonDir)? Find(string folder)
+    {
+        for (string? dir = folder; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+        {
+            var git = Path.Combine(dir, ".git");
+            if (Directory.Exists(git)) return (dir, git, git);
+            if (!File.Exists(git)) continue;
+            // In a worktree and in a submodule, .git is a file that points at the real git folder.
+            var pointer = File.ReadAllText(git).Trim();
+            if (!pointer.StartsWith("gitdir:", StringComparison.Ordinal)) return (dir, git, git);
+            var gitDir = Path.GetFullPath(Path.Combine(dir, pointer["gitdir:".Length..].Trim()));
+            var common = Path.Combine(gitDir, "commondir");
+            return (dir, gitDir, File.Exists(common) ? Path.GetFullPath(Path.Combine(gitDir, File.ReadAllText(common).Trim())) : gitDir);
+        }
+        return null;
     }
 
     private static string? RepositoryName(string url)

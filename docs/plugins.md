@@ -1,14 +1,41 @@
 # Workspace plugins
 
-A workspace plugin turns an Agmen workspace into a set-up for one kind of project. It gives the workspace:
+A workspace plugin sets an Agmen workspace up for one kind of work. This page covers [using the one that comes with Agmen](#the-software-bake-off), [running a plugin](#running-a-plugin) and [writing your own](#the-plugin-folder).
+
+A plugin gives the workspace:
 
 - **roles** for child sessions, each with its own instructions and skills;
 - **skills** that Agmen hands to each session through its own tools, so the same plugin works with Claude Code, Codex and Antigravity and changes none of their settings;
-- **a workflow**: stages the primary moves through, some of which wait for your approval. The **Workflow tab** shows the run as a board, with one column per session and one row per stage.
+- **a workflow**: stages the primary moves through, some of which wait for your approval. The **Workflow tab** shows the run as a board, with one column for each session and one row for each stage.
 
 A workspace runs one plugin at a time, and each workspace has its own plugins. Adding a plugin to one workspace doesn't add it to the others.
 
-Agmen comes with one plugin, **Software bake-off** (`BuiltInPlugins/software-bakeoff`). It's a complete example to copy from.
+## The Software bake-off
+
+<p align="center"><img src="images/bakeoff.png" width="860" alt="The Software bake-off board: a column for each session and a row for each stage, from Scope to Land, waiting for you to pick whose result to keep"></p>
+
+Give Claude Code, Codex and Antigravity the same change to make, and keep the best result. It's useful when a change matters, when you can't tell which approach is right, or when you want to see how the agents compare on your own code.
+
+**Before you start**, have a git repository, and two or more agents installed. Antigravity takes part once it's [connected](guide.md#connecting-antigravity).
+
+1. Make a workspace for it: **Workspaces ▾ → New workspace…**, and name it, for example, `Bake-off`.
+2. There, choose **Workspaces ▾ → Workspace plugin → Software bake-off**. The **Workflow** tab appears at the top of the sidebar.
+3. Open the primary with **★** and ask for the change: *"Run a bake-off in C:\src\shop: make the product search faster, with the same results."*
+
+The primary then works through the board:
+
+| Stage | What happens |
+|---|---|
+| **Scope** | The primary settles what "better" means and writes one brief for everyone |
+| **Implement** | Each agent makes the change in its own git worktree and branch, and commits it there |
+| **Cross-review** | Each agent reviews another one's branch |
+| **Compare** | The primary scores the results side by side and recommends one |
+| **Pick** | You choose, with the **Pick** button under a result in the **Workflow** tab |
+| **Land** | The primary gives you the commands that merge the chosen branch. It merges only if you ask |
+
+Your own branch stays as it was until you merge. The other branches and worktrees stay too, in `.agmen-worktrees` inside the repository, until you delete them. Antigravity asks once whether it can trust each new worktree, so look for **trust folder?** on its card. If you close one of the sessions, the run goes on without it.
+
+It's also a complete example to copy from: its files are in `BuiltInPlugins/software-bakeoff`.
 
 ## Running a plugin
 
@@ -17,7 +44,7 @@ In the workspace, open the **Workspaces** menu, then **Workspace plugin**:
 | Item | What it does |
 |---|---|
 | **None** or a plugin's name | Runs that plugin in this workspace, or none. Agmen offers to restart the primary so it learns the workflow; the restarted primary continues the same conversation. |
-| **Add a plugin from a folder…** | Uses a plugin folder where it is. Edits to the folder take effect the next time the plugin loads. Use this for a plugin you're writing. The folder is listed in the workspace's `plugins.json`. |
+| **Add a plugin from a folder…** | Uses a plugin folder where it is, which suits a plugin you're writing. Sessions read a skill from the folder each time, so an edit to one counts at once. For a change to the manifest, a role or the primary's procedure, choose **None** and then the plugin again, or restart Agmen. The folder is listed in the workspace's `plugins.json`. |
 | **Install a plugin from a .zip…** | Copies a plugin into the workspace's own `plugins` folder. The zip holds `agmen-plugin.json` at its top, or inside its one top folder. Installing the same id again replaces the copy. |
 | **Remove a plugin** | Takes a plugin out of this workspace. A folder used in place stays where it is; an installed copy goes to the Recycle Bin. Agmen's own plugins can't be removed. |
 
@@ -126,7 +153,7 @@ In a workspace that runs a plugin, Agmen's tool server adds these tools:
 
 | Tool | Who | What it does |
 |---|---|---|
-| `list_skills` | everyone | The skills for the session's role (for the primary: all of them, with the roles and stages). |
+| `list_skills` | everyone | The skills for the session's role. For the primary: its own skills, the roles it can start children in, with their skills, and the stages. |
 | `read_skill` | everyone | A skill's text, or one of its files. A child reads only its own role's skills. |
 | `workflow_status` | everyone | The run: stages, the current one, gates and approvals, and every session's reports. |
 | `report_stage` | everyone | Report your part of a stage: `working`, `done`, `failed` or `blocked`, with a short note. It shows in the session's column on the board. |

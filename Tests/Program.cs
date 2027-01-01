@@ -57,6 +57,7 @@ internal static class Program
             ("restore-lookup", null, RestoreLookupChecks.Run),
             ("registry", null, RegistryLookupChecks.Run),
             ("prompt-input", null, PromptInputChecks.Run),
+            ("git", null, GitChecks.Run),
             ("plugins", null, PluginChecks.Run),
             ("flows", null, FlowChecks.Run),
             ("tabs", null, WorkspaceChecks.Run),

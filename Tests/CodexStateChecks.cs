@@ -33,6 +33,17 @@ internal static class CodexStateChecks
         Expect("waiting", Osc("state=idle:app=codex"), Osc("state=blocked:app=codex:kind=permission:id=startup/hooks"));
         Expect("idle", Osc("state=idle:app=codex"), Osc("state=blocked:app=codex:kind=permission:id=startup/hooks"), Osc("state=clear:id=startup/hooks"));
 
+        foreach (var (output, asks) in new[]
+                 {
+                     (Osc("state=blocked:app=codex:kind=permission:id=startup/trust"), true), (Osc("state=blocked:app=codex:kind=permission:id=startup/hooks"), false),
+                     (Osc("state=blocked:app=codex:kind=permission"), false), (Osc("state=blocked:id=startup/trust") + Osc("state=clear:id=startup/trust"), false)
+                 })
+        {
+            var started = new CodexTerminalState();
+            started.Read(output);
+            if (started.AsksTrust != asks) throw new Exception($"Codex {(asks ? "asked" : "didn't ask")} about the folder, but Agmen read otherwise.");
+        }
+
         // An announcement split between two pieces of output, anywhere along it.
         var whole = "abc" + Osc("state=blocked:app=codex:kind=permission") + "def";
         for (int cut = 1; cut < whole.Length; cut++) Expect("waiting", whole[..cut], whole[cut..]);

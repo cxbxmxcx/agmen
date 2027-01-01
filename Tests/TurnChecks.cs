@@ -158,6 +158,29 @@ internal static class TurnChecks
             Check(tab.NeedsAttention == (status == "waiting") && (status != "waiting" || tab.AttentionText == "needs input"), $"a badge after a look at a session that is {status}");
         }
 
+        // Codex says which question it starts with, so the badge can name the one about the folder.
+        tab = new HostedTab(Environment.CurrentDirectory, null, agent: AgentKind.Codex);
+        typeof(HostedTab).GetProperty(nameof(HostedTab.State))!.SetValue(tab, TabState.Running);
+        Codex("state=blocked:app=codex:kind=permission:id=startup/trust");
+        Check(tab.UpdateFrom(Info("waiting", start)) == "trust" && tab.UpdateFrom(Info("waiting", start)) is null, "the user hears once that Codex asks about the folder");
+        tab.Flag("trust");
+        tab.RefreshBadge(workGoesOn: false, inView: false);
+        Check(tab.IsWaiting && tab.AttentionText == "trust folder?", "Codex's question about the folder has its own badge");
+        Codex("state=clear:id=startup/trust");
+        Codex("state=blocked:app=codex:kind=permission:id=startup/hooks");
+        tab.RefreshBadge(workGoesOn: false, inView: false);
+        Check(tab.NeedsAttention && tab.AttentionText == "needs input", "the badge follows Codex to its next question");
+        Codex("state=clear:id=startup/hooks");
+        tab.UpdateFrom(Info("idle", start));
+        tab.RefreshBadge(workGoesOn: false, inView: false);
+        Check(!tab.IsWaiting && !tab.NeedsAttention, "the badge goes once Codex has its answers");
+
+        void Codex(string announcement)
+        {
+            var output = $"\u001b]7501;{announcement}\u0007".ToCharArray().AsSpan();
+            tab.WatchOutput(ref output);
+        }
+
         // In Claude Code, Enter after a backslash only adds a line; elsewhere Enter sends the draft.
         foreach (var agent in AgentProfiles.All)
         {

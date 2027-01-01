@@ -603,13 +603,14 @@ public sealed class AgentMonitor
 
     /// <summary>
     /// Codex asks about trust only in a git repository, and saves the answer in config.toml
-    /// under [projects.'&lt;folder&gt;'] as trust_level = "trusted" or "untrusted".
+    /// under [projects.'&lt;folder&gt;'] as trust_level = "trusted" or "untrusted". It saves it for
+    /// the main checkout, which covers the repository's worktrees.
     /// </summary>
-    public static bool CodexTrusts(string folder)
+    public static bool CodexTrusts(string folder) => CodexTrusts(folder, Path.Combine(AgentProfiles.CodexHome, "config.toml"));
+
+    internal static bool CodexTrusts(string folder, string config)
     {
-        var repo = GitRoot(folder);
-        if (repo is null) return true;
-        var config = Path.Combine(AgentProfiles.CodexHome, "config.toml");
+        if (GitInfoReader.Repository(folder) is not { } repo) return true;
         try
         {
             if (!System.IO.File.Exists(config)) return false;
@@ -623,7 +624,8 @@ public sealed class AgentMonitor
                     project = !header.Success ? null
                         : header.Groups[1].Success ? header.Groups[1].Value : header.Groups[2].Value.Replace(@"\\", @"\");
                 }
-                else if (project is not null && CodexTrusted.IsMatch(line) && (SameFolder(project, repo) || SameFolder(project, folder)))
+                else if (project is not null && CodexTrusted.IsMatch(line)
+                         && (SameFolder(project, folder) || SameFolder(project, repo.Root) || SameFolder(project, repo.Main)))
                     return true;
             }
         }
@@ -633,18 +635,6 @@ public sealed class AgentMonitor
 
     private static readonly Regex CodexProjectHeader = new(@"^\[projects\.(?:'([^']*)'|""((?:[^""\\]|\\.)*)"")\]$");
     private static readonly Regex CodexTrusted = new(@"^trust_level\s*=\s*[""']trusted[""']");
-
-    private static string? GitRoot(string folder)
-    {
-        try
-        {
-            for (var dir = new DirectoryInfo(folder); dir is not null; dir = dir.Parent)
-                if (Directory.Exists(Path.Combine(dir.FullName, ".git")) || System.IO.File.Exists(Path.Combine(dir.FullName, ".git")))
-                    return dir.FullName;
-        }
-        catch (Exception) { /* an unreadable folder: treat it as outside a repository */ }
-        return null;
-    }
 
     // ------------------------------------------------------------ helpers
 
