@@ -286,9 +286,7 @@ public sealed class HostedTab : INotifyPropertyChanged
         State = TabState.Starting;
         StateNote = null;
         Raise(string.Empty);
-        var shown = commandLine;
-        if (withPrompt) shown = shown[..Math.Min(shown.Length, 160)] + (shown.Length > 160 ? "…\"" : "");
-        Log.Write($"tab {ShortId}: start {shown} in {Cwd}");
+        Log.Write($"tab {ShortId}: start {AgentCommand.ForLog(commandLine, withPrompt)} in {Cwd}");
         return ctl;
     }
 
@@ -1481,7 +1479,7 @@ public sealed class HostedTab : INotifyPropertyChanged
     private static string Quote(string path) => path.Contains(' ') ? "\"" + path + "\"" : path;
 
     /// <summary>Quote one argument by the usual Windows command-line rules, so any text survives intact.</summary>
-    private static string QuoteArg(string arg)
+    internal static string QuoteArg(string arg)
     {
         if (arg.Length > 0 && arg.IndexOfAny(new[] { ' ', '\t', '\n', '\r', '"' }) < 0) return arg;
         var sb = new System.Text.StringBuilder("\"");

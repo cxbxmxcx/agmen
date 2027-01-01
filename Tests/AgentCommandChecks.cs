@@ -1,5 +1,6 @@
 using System.IO;
 using Agmen.Agents;
+using Agmen.Hosting;
 using Agmen.Services;
 
 namespace Agmen.Tests;
@@ -48,6 +49,17 @@ internal static class AgentCommandChecks
         var curl = new AgentCommand(Path.Combine(Environment.SystemDirectory, "curl.exe"));
         if (!curl.Has("--data") || curl.Has("--dat") || curl.Has("--no-daemon") || new AgentCommand(native).Has("--data"))
             throw new InvalidOperationException("The options of a program weren't read from its --help.");
+
+        // A key in a server's address or arguments, and what the user asked, stay out of the log.
+        var line = string.Join(' ', new[]
+        {
+            @"C:\my agents\codex.exe", "-c", "mcp_servers.agmen.args=['--mcp']", "-c", @"mcp_servers.tool.command='C:\my tools\t.exe'", "-c", "mcp_servers.tool.args=['--key','a \"b\" KEY']",
+            "-c", "mcp_servers.web-search.url='https://example.com/mcp?key=KEY'", "-c", "developer_instructions=\"" + new string('x', 300) + "\"", "--", "What is the KEY?\nTell me."
+        }.Select(HostedTab.QuoteArg));
+        var logged = AgentCommand.ForLog(line, withPrompt: true);
+        if (logged.Contains("KEY") || !logged.StartsWith(@"""C:\my agents\codex.exe"" -c mcp_servers.agmen.args=['--mcp'] -c ""mcp_servers.tool.command='C:\my tools\t.exe'"" -c ""mcp_servers.tool.args=… -c mcp_servers.web-search.url=… -c ")
+            || !logged.EndsWith("x… -- …") || logged.Length > 330 || AgentCommand.ForLog("claude.exe --resume 1", withPrompt: false) != "claude.exe --resume 1")
+            throw new InvalidOperationException($"The log has more of a command line than it should: {logged}");
 
         if (SharedServers.Toml(@"C:\Users\O'Brien\Agmen.exe") != @"""C:\\Users\\O\u0027Brien\\Agmen.exe""" || SharedServers.Toml(@"C:\Agmen\Agmen.exe") != @"'C:\Agmen\Agmen.exe'")
             throw new InvalidOperationException("A path with an apostrophe isn't a TOML string.");

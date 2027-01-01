@@ -28,6 +28,20 @@ public sealed record AgentCommand(string Program, string? Script = null)
         return Find(agent, TestFolder is { } test ? folders.Prepend(test) : folders);
     }
 
+    private static readonly Regex Argument = new(@"(?:[^\s""]|""(?:\\.|[^""\\])*"")+", RegexOptions.Singleline | RegexOptions.Compiled);
+    private static readonly Regex OtherServer = new(@"^""?mcp_servers\.(?!agmen\.)[\w-]+\.(?!command=)\w+=", RegexOptions.Compiled);
+
+    /// <summary>
+    /// An agent's command line as the log has it: long texts are cut, and the prompt is left out. So
+    /// are the addresses and arguments of the user's other servers, which can hold keys.
+    /// </summary>
+    internal static string ForLog(string commandLine, bool withPrompt)
+    {
+        var args = Argument.Matches(commandLine).Select(m => m.Value).ToList();
+        if (withPrompt) args[^1] = "…";
+        return string.Join(' ', args.Select(a => OtherServer.Match(a) is { Success: true } server ? server.Value + "…" : a.Length > 200 ? a[..60] + "…" : a));
+    }
+
     internal static AgentCommand? Find(AgentKind agent, IEnumerable<string> folders)
     {
         var name = agent switch { AgentKind.Codex => "codex", AgentKind.Antigravity => "agy", _ => "claude" };
