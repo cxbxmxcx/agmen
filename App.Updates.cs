@@ -1,4 +1,3 @@
-using System.Windows;
 using System.Windows.Threading;
 using Agmen.Services;
 using WinForms = System.Windows.Forms;
