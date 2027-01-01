@@ -497,14 +497,15 @@ public sealed class SessionInspection
         switch (agent)
         {
             case AgentKind.Claude:
-                Add(Path.Combine(home, ".claude", "CLAUDE.md"), "Yours, for every project");
+                var claudeHome = home == Home ? AgentProfiles.ClaudeHome : Path.Combine(home, ".claude");
+                Add(Path.Combine(claudeHome, "CLAUDE.md"), "Yours, for every project");
                 foreach (var dir in folders)
                 {
                     Add(Path.Combine(dir, "CLAUDE.md"), "Project");
                     Add(Path.Combine(dir, ".claude", "CLAUDE.md"), "Project");
                     Add(Path.Combine(dir, "CLAUDE.local.md"), "Yours, for this project");
                 }
-                var memory = Path.Combine(home, ".claude", "projects", ClaudeSlug(cwd), "memory");
+                var memory = Path.Combine(claudeHome, "projects", ClaudeSlug(cwd), "memory");
                 Add(Path.Combine(memory, "MEMORY.md"), "Claude's auto memory");
                 if (Directory.Exists(memory))
                     foreach (var file in Directory.EnumerateFiles(memory, "*.md").Where(f => !f.EndsWith("MEMORY.md", StringComparison.OrdinalIgnoreCase)).Order())

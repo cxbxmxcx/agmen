@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.IO;
+using System.Text.Json.Nodes;
+using Agmen.Inspect;
+using Agmen.Orchestration;
 using Agmen.Services;
 
 namespace Agmen.Tests;
@@ -50,10 +53,34 @@ internal static class RegistryLookupChecks
             Check(SessionMonitor.RegisteredSessionId(gone, dir) is null, "an ended process has no running session");
 
             Check(SessionMonitor.RegisteredSessionId(0, dir) is null, "a tab without a process has no session");
+            MovedFolder(dir, id);
         }
         finally { Directory.Delete(dir, recursive: true); }
 
         void Write(int pid, string json) => File.WriteAllText(Path.Combine(dir, pid + ".json"), json);
+    }
+
+    /// <summary>A user can keep Claude Code's folder elsewhere, and everything in it moves along.</summary>
+    private static void MovedFolder(string dir, string id)
+    {
+        var before = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        try
+        {
+            Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", dir);
+            int pid = Environment.ProcessId;
+            string project = Path.Combine(dir, "project"), sessions = Path.Combine(dir, "sessions");
+            string conversation = Path.Combine(dir, "projects", SessionInspection.ClaudeSlug(project), id + ".jsonl");
+            foreach (var folder in new[] { sessions, Path.GetDirectoryName(conversation)! }) Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(sessions, pid + ".json"),
+                $$"""{"pid":{{pid}},"sessionId":"{{id}}","startedAt":{{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}}}""");
+            File.WriteAllText(conversation, "");
+            File.WriteAllText(Path.Combine(dir, ".claude.json"),
+                new JsonObject { ["projects"] = new JsonObject { [project] = new JsonObject { ["hasTrustDialogAccepted"] = true } } }.ToJsonString());
+            Check(SessionMonitor.RegisteredSessionId(pid) == id && SessionMonitor.LiveSessionIds().SetEquals([id]), "sessions are read from a folder the user chose");
+            Check(RestoreService.FindTranscriptPath(id, project) == conversation, "and so are conversations");
+            Check(ClaudeConfig.IsTrusted(project), "and the folders the user trusts");
+        }
+        finally { Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", before); }
     }
 
     private static void Check(bool condition, string what)

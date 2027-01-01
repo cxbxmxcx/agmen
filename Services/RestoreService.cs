@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using Agmen.Agents;
 using Agmen.Models;
 
 namespace Agmen.Services;
@@ -19,8 +20,7 @@ public static class RestoreService
 
     private static string RestorePath => AppPaths.PathOf("restore.json");
     private static string SetPath => AppPaths.PathOf("saved-set.json");
-    private static string ProjectsDir => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects");
+    private static string ProjectsDir => AgentProfiles.ClaudeProjects;
 
     private static string? _lastWritten;
 

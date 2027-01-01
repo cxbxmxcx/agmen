@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Agmen.Agents;
 
 namespace Agmen.Orchestration;
 
@@ -12,10 +13,6 @@ namespace Agmen.Orchestration;
 public static class ClaudeConfig
 {
     private static readonly object Gate = new();
-    private static readonly string FilePath =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude.json");
-    private static readonly string ProjectsDir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects");
 
     private static DateTime _stamp;
     private static HashSet<string> _trusted = new(StringComparer.OrdinalIgnoreCase);
@@ -41,7 +38,7 @@ public static class ClaudeConfig
         for (var dir = Normalize(folder); !string.IsNullOrEmpty(dir); dir = Parent(dir))
             if (trusted.Contains(dir)) return true;
         var slug = Regex.Replace(folder.TrimEnd('\\', '/'), "[^A-Za-z0-9]", "-");
-        try { return Directory.Exists(Path.Combine(ProjectsDir, slug)); }
+        try { return Directory.Exists(Path.Combine(AgentProfiles.ClaudeProjects, slug)); }
         catch (Exception) { return false; }
     }
 
@@ -49,13 +46,13 @@ public static class ClaudeConfig
     {
         try
         {
-            var info = new FileInfo(FilePath);
+            var info = new FileInfo(AgentProfiles.ClaudeJson);
             if (!info.Exists) return;
             lock (Gate)
                 if (info.LastWriteTimeUtc == _stamp) return;
 
             JsonNode? root;
-            using (var fs = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var fs = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 root = JsonNode.Parse(fs);
             if (root is not JsonObject obj) return;
 

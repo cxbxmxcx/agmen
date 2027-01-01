@@ -1,4 +1,5 @@
 using System.IO;
+using Agmen.Agents;
 using Agmen.Services;
 
 namespace Agmen.Orchestration;
@@ -17,18 +18,15 @@ public static class ProjectIndex
     private static List<Project>? _cache;
     private static DateTime _cachedAt;
 
-    private static string ProjectsDir => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects");
-
     public static List<Project> Scan()
     {
         lock (Gate)
             if (_cache is not null && DateTime.UtcNow - _cachedAt < TimeSpan.FromMinutes(2)) return _cache;
 
         var byFolder = new Dictionary<string, Project>(StringComparer.OrdinalIgnoreCase);
-        if (Directory.Exists(ProjectsDir))
+        if (Directory.Exists(AgentProfiles.ClaudeProjects))
         {
-            foreach (var dir in Directory.EnumerateDirectories(ProjectsDir))
+            foreach (var dir in Directory.EnumerateDirectories(AgentProfiles.ClaudeProjects))
             {
                 try
                 {

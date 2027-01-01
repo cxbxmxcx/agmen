@@ -23,8 +23,6 @@ public static class SharedServers
         public string RawName { get; init; } = Name;
     }
 
-    private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    private static string ClaudeConfig => Path.Combine(Home, ".claude.json");
     private static string CodexConfig => Path.Combine(AgentProfiles.CodexHome, "config.toml");
 
     private static IReadOnlyList<Server> _last = Array.Empty<Server>();
@@ -39,7 +37,7 @@ public static class SharedServers
         try
         {
             var list = new List<Server>();
-            if (File.Exists(ClaudeConfig) && JsonNode.Parse(File.ReadAllText(ClaudeConfig))?["mcpServers"] is JsonObject servers)
+            if (File.Exists(AgentProfiles.ClaudeJson) && JsonNode.Parse(File.ReadAllText(AgentProfiles.ClaudeJson))?["mcpServers"] is JsonObject servers)
             {
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var (rawName, node) in servers)
@@ -56,7 +54,7 @@ public static class SharedServers
         catch (Exception ex)
         {
             // Claude Code may be partway through rewriting the file; keep the set read last time.
-            Log.Write($"shared servers: couldn't read {ClaudeConfig}: {ex.Message}");
+            Log.Write($"shared servers: couldn't read {AgentProfiles.ClaudeJson}: {ex.Message}");
             return _last;
         }
     }

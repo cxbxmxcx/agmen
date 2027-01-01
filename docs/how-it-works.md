@@ -72,6 +72,8 @@ A workspace that runs a plugin adds [a few more](plugins.md#what-the-sessions-ge
 | Antigravity's hooks, its log and its `transcript.jsonl` | Antigravity's status and conversations |
 | `<folder>/.git` | Branch, commit and remotes, read from the files without running git |
 
+If you moved an agent's folder with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, Agmen reads it there. Set the variable in Windows, not only in a shell's profile, so that Agmen has it too.
+
 ## Starting an agent
 
 Agmen starts each agent with the environment a new terminal would have, so it finds the same commands and sign-ins.

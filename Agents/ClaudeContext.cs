@@ -69,8 +69,7 @@ internal static partial class ClaudeContext
         return long.TryParse(unit == 1 ? text : text[..^1], out var n) && n > 0 ? n * unit : null;
     }
 
-    private static readonly string SettingsPath =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "settings.json");
+    private static string SettingsPath => Path.Combine(AgentProfiles.ClaudeHome, "settings.json");
     private static readonly object Gate = new();
     private static DateTime _read;
     private static JsonObject? _settings;

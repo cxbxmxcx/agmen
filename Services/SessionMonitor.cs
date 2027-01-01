@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Agmen.Agents;
 using Agmen.Models;
 
 namespace Agmen.Services;
@@ -15,23 +16,16 @@ namespace Agmen.Services;
 /// </summary>
 public sealed class SessionMonitor
 {
-    private readonly string _sessionsDir;
-    private readonly string _projectsDir;
-    private readonly Dictionary<string, UsageState> _usage = new();
+    private static string SessionsDir => Path.Combine(AgentProfiles.ClaudeHome, "sessions");
 
-    public SessionMonitor()
-    {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        _sessionsDir = Path.Combine(home, ".claude", "sessions");
-        _projectsDir = Path.Combine(home, ".claude", "projects");
-    }
+    private readonly Dictionary<string, UsageState> _usage = new();
 
     public List<SessionInfo> Snapshot(Func<SessionInfo, bool>? include = null)
     {
         var result = new List<SessionInfo>();
-        if (!Directory.Exists(_sessionsDir)) return result;
+        if (!Directory.Exists(SessionsDir)) return result;
 
-        foreach (var file in Directory.EnumerateFiles(_sessionsDir, "*.json"))
+        foreach (var file in Directory.EnumerateFiles(SessionsDir, "*.json"))
         {
             SessionInfo? info = TryParseRegistryFile(file);
             if (info is null || !IsProcessAlive(info) || include?.Invoke(info) == false) continue;
@@ -72,9 +66,8 @@ public sealed class SessionMonitor
     public static HashSet<string> LiveSessionIds()
     {
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "sessions");
-        if (!Directory.Exists(dir)) return ids;
-        foreach (var file in Directory.EnumerateFiles(dir, "*.json"))
+        if (!Directory.Exists(SessionsDir)) return ids;
+        foreach (var file in Directory.EnumerateFiles(SessionsDir, "*.json"))
         {
             var info = TryParseRegistryFile(file);
             if (info is not null && !string.IsNullOrEmpty(info.SessionId) && IsProcessAlive(info))
@@ -87,8 +80,7 @@ public sealed class SessionMonitor
     /// The session a running Claude Code process registered, read from that process's own
     /// registry file. Null until it registers, or when the process has gone.
     /// </summary>
-    public static string? RegisteredSessionId(int pid) => RegisteredSessionId(pid,
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "sessions"));
+    public static string? RegisteredSessionId(int pid) => RegisteredSessionId(pid, SessionsDir);
 
     internal static string? RegisteredSessionId(int pid, string sessionsDir)
     {
@@ -109,13 +101,13 @@ public sealed class SessionMonitor
     /// </summary>
     public int UnregisteredLiveCount(Func<int, bool>? include = null)
     {
-        if (!Directory.Exists(_sessionsDir)) return 0;
+        if (!Directory.Exists(SessionsDir)) return 0;
         var registered = new HashSet<int>();
-        foreach (var f in Directory.EnumerateFiles(_sessionsDir, "*.json"))
+        foreach (var f in Directory.EnumerateFiles(SessionsDir, "*.json"))
             if (int.TryParse(Path.GetFileNameWithoutExtension(f), out var p)) registered.Add(p);
 
         int count = 0;
-        foreach (var f in Directory.EnumerateFiles(_sessionsDir, "*.key"))
+        foreach (var f in Directory.EnumerateFiles(SessionsDir, "*.key"))
         {
             var first = Path.GetFileName(f).Split('.')[0];
             if (!int.TryParse(first, out var pid) || registered.Contains(pid) || include?.Invoke(pid) == false) continue;
@@ -266,14 +258,14 @@ public sealed class SessionMonitor
         // Fast path: the project folder slug is the cwd with every
         // non-alphanumeric character replaced by '-'.
         var slug = Regex.Replace(info.Cwd, "[^A-Za-z0-9]", "-");
-        var derived = Path.Combine(_projectsDir, slug, info.SessionId + ".jsonl");
+        var derived = Path.Combine(AgentProfiles.ClaudeProjects, slug, info.SessionId + ".jsonl");
         if (File.Exists(derived)) return derived;
 
         // Fallback: search all project folders, at most once per minute. A renamed project can
         // leave a stale copy in its old folder, so take the copy RestoreService would resume.
         if (DateTime.UtcNow - state.LastPathSearch < TimeSpan.FromMinutes(1)) return null;
         state.LastPathSearch = DateTime.UtcNow;
-        try { return RestoreService.FindTranscriptPath(_projectsDir, info.SessionId, cwd: null); }
+        try { return RestoreService.FindTranscriptPath(info.SessionId, cwd: null); }
         catch (Exception) { return null; }
     }
 

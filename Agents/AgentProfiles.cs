@@ -69,9 +69,21 @@ public static class AgentProfiles
 
     public static bool IsInstalled(AgentKind agent) => AgentCommand.Find(agent) is not null;
 
+    /// <summary>The folder Claude Code keeps its settings and conversations in.</summary>
+    public static string ClaudeHome => Folder("CLAUDE_CONFIG_DIR") ?? Path.Combine(UserHome, ".claude");
+
+    /// <summary>Claude Code's conversations, in a folder for each project.</summary>
+    public static string ClaudeProjects => Path.Combine(ClaudeHome, "projects");
+
+    /// <summary>Where Claude Code records the user's MCP servers and trusted folders: beside its folder, or in it once the user has moved that.</summary>
+    public static string ClaudeJson => Path.Combine(Folder("CLAUDE_CONFIG_DIR") ?? UserHome, ".claude.json");
+
     /// <summary>The folder Codex keeps its settings and conversations in.</summary>
-    public static string CodexHome => Environment.GetEnvironmentVariable("CODEX_HOME") is { Length: > 0 } folder ? folder
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
+    public static string CodexHome => Folder("CODEX_HOME") ?? Path.Combine(UserHome, ".codex");
+
+    private static string UserHome => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    private static string? Folder(string variable) => Environment.GetEnvironmentVariable(variable) is { Length: > 0 } folder ? folder : null;
 
     private static Brush Frozen(byte r, byte g, byte b)
     {
