@@ -398,6 +398,10 @@ public static class PluginCatalog
         return plugin;
     }
 
+    /// <summary>The most a plugin's .zip may unpack to.</summary>
+    internal const long MaxZipBytes = 200L << 20;
+    internal const int MaxZipFiles = 5_000;
+
     /// <summary>
     /// Install a copy of a plugin from a .zip into this workspace's plugins folder. The zip holds
     /// agmen-plugin.json at its top, or inside its one top folder. A copy with the same id is replaced.
@@ -408,7 +412,13 @@ public static class PluginCatalog
         try
         {
             Directory.CreateDirectory(staging);
-            try { System.IO.Compression.ZipFile.ExtractToDirectory(zip, staging); }
+            try
+            {
+                using var archive = System.IO.Compression.ZipFile.OpenRead(zip);
+                if (archive.Entries.Count > MaxZipFiles || archive.Entries.Sum(e => e.Length) > MaxZipBytes)
+                    throw new PluginError($"{Path.GetFileName(zip)} unpacks to more than {MaxZipBytes >> 20} MB or {MaxZipFiles:N0} files, far more than a plugin's instructions and skills take, so Agmen didn't install it.");
+                System.IO.Compression.ZipFileExtensions.ExtractToDirectory(archive, staging);
+            }
             catch (Exception e) when (e is InvalidDataException or IOException) { throw new PluginError($"Agmen couldn't open {Path.GetFileName(zip)}: {e.Message}"); }
             var root = staging;
             if (!File.Exists(Path.Combine(root, WorkspacePlugin.ManifestName))

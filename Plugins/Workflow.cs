@@ -65,6 +65,16 @@ public static class Workflow
 
     public static WorkflowLane Lane(WorkflowRun run, Guid tabId, string name, string agent, string role, string folder)
     {
+        // A name belongs to the session that has it now: the user chooses a result by it.
+        if (run.Lanes.FirstOrDefault(l => l.TabId != tabId && l.Name == name) is { } earlier)
+        {
+            int n = 1;
+            string free;
+            do free = $"{name} (earlier{(n == 1 ? "" : $" {n}")})"; while (n++ > 0 && run.Lanes.Any(l => l.Name == free));
+            earlier.Name = free;
+            foreach (var (stage, approval) in run.Approvals.Where(a => a.Value.Choice == name).ToList())
+                run.Approvals[stage] = approval with { Choice = free };
+        }
         var lane = run.Lanes.FirstOrDefault(l => l.TabId == tabId);
         if (lane is null) run.Lanes.Add(lane = new WorkflowLane { TabId = tabId, Role = role });
         lane.Name = name;

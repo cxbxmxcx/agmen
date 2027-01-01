@@ -220,7 +220,8 @@ internal sealed class McpServer(TextWriter output, bool hosted, McpServer.Ask as
         {
             var (role, features) = Who();
             if (!McpTools.Allowed(role, name, features)) return Text(McpTools.Refusal(role, name), isError: true);
-            var answer = await ask(name, args, TimeSpan.FromSeconds(90), token);
+            // Checking out a large repository takes a while.
+            var answer = await ask(name, args, name == "create_worktree" ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(90), token);
             bool ok = answer["ok"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
             return Text(Str(answer["text"]) ?? "", isError: !ok);
         }

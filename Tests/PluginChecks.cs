@@ -132,6 +132,17 @@ internal static class PluginChecks
                 Check(PluginCatalog.Find("mine") is null && File.Exists(Path.Combine(source, WorkspacePlugin.ManifestName)),
                     "removing a plugin used in place leaves its folder alone");
 
+                var huge = zip + "-huge.zip";
+                try
+                {
+                    using (var archive = System.IO.Compression.ZipFile.Open(huge, System.IO.Compression.ZipArchiveMode.Create))
+                        for (int i = 0; i <= PluginCatalog.MaxZipFiles; i++) archive.CreateEntry($"f{i}");
+                    PluginCatalog.InstallZip(huge);
+                    throw new Exception("Plugin check failed: a zip with too many files was installed.");
+                }
+                catch (PluginError e) when (e.Message.Contains("more than 200 MB")) { }
+                finally { File.Delete(huge); }
+
                 var installed = PluginCatalog.InstallZip(zip);
                 var copy = PluginCatalog.All().Single(e => e.Id == "mine");
                 Check(installed.Version == "2.0" && copy.From == PluginCatalog.Source.Copy && copy.Folder == Path.Combine(PluginCatalog.WorkspaceFolder, "mine")
@@ -252,6 +263,14 @@ internal static class PluginChecks
         try { Workflow.Approve(plugin, run, "compare", null, now); throw new Exception("Plugin check failed: a stage without approval was approved."); }
         catch (PluginError) { }
         Workflow.Approve(plugin, run, "pick", "impl-claude", now);
+        // A session that takes the name of one that has closed doesn't take its result with it.
+        var second = Workflow.Lane(run, Guid.NewGuid(), "impl-claude", "claude", "implementer", claude.Folder);
+        Check(second.Name == "impl-claude" && claude.Name == "impl-claude (earlier)" && run.Approvals["pick"].Choice == claude.Name, "a name belongs to the session that has it now");
+        var third = Workflow.Lane(run, Guid.NewGuid(), "impl-claude", "claude", "implementer", claude.Folder);
+        Check(second.Name == "impl-claude (earlier 2)" && third.Name == "impl-claude" && run.Lanes.Select(l => l.Name).Distinct().Count() == run.Lanes.Count, "however often it is used again");
+        run.Lanes.RemoveAll(l => l == second || l == third);
+        claude.Name = "impl-claude";
+        run.Approvals["pick"] = run.Approvals["pick"] with { Choice = "impl-claude" };
         Workflow.Advance(plugin, run, "land");
         Check(run.Stage == "land" && run.Approvals["pick"].Choice == "impl-claude", "after the user's choice the run moves on");
 
@@ -350,6 +369,12 @@ internal static class PluginChecks
             Check(again.Reused && again.Folder == made.Folder && again.Branch == "agmen/codex-2" && !File.Exists(Path.Combine(again.Folder, "b.txt")),
                 "the next run reuses the folder on a new branch from the start, and the earlier branch stays");
             Check(Worktrees.Git(repo, "rev-parse", "--verify", "--quiet", "refs/heads/agmen/codex").Length > 0, "the earlier run's branch is kept");
+
+            // One that git couldn't finish leaves nothing that looks like earlier work.
+            try { Worktrees.Create(repo, "slow", TimeSpan.Zero); throw new Exception("Plugin check failed: git had no time and made a worktree."); }
+            catch (PluginError e) when (e.Message.Contains("took more than")) { }
+            Check(!Directory.Exists(Path.Combine(repo, Worktrees.FolderName, "slow")) && !Worktrees.Git(repo, "worktree", "list").Contains("slow"), "a stopped worktree is cleared away");
+            Check(Worktrees.Create(repo, "slow") is { Reused: false, Branch: "agmen/slow" } slow && File.Exists(Path.Combine(slow.Folder, "a.txt")), "and can be made again");
 
             try { Worktrees.Create(again.Folder, "nested"); throw new Exception("Plugin check failed: a worktree was made inside a worktree."); }
             catch (PluginError e) when (e.Message.Contains("worktrees")) { }

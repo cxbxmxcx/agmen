@@ -49,7 +49,8 @@ internal sealed class MemoryWindow : Window
         budget.Children.Add(_budget);
         budget.Children.Add(Line(" tokens, not counting the agent's own instructions and tools"));
         top.Children.Add(budget);
-        _all.Content = Line("Keep one for every session in this workspace that doesn't choose otherwise (not workflow steps)");
+        _all.Content = Line("Keep one for every session in this workspace that doesn't choose otherwise"
+            + (Flows.FlowFeature.Enabled ? " (not workflow steps)" : ""));
         _all.Margin = new Thickness(0, 8, 0, 0);
         top.Children.Add(_all);
         top.Children.Add(_status);

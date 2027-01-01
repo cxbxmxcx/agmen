@@ -17,7 +17,12 @@ public static class Worktrees
 
     public sealed record Created(string Folder, string Branch, string BaseCommit, bool Reused);
 
-    public static Created Create(string repo, string name)
+    /// <summary>How long git may take to check out a large repository into a new worktree.</summary>
+    private static readonly TimeSpan CheckoutLimit = TimeSpan.FromMinutes(5);
+
+    public static Created Create(string repo, string name) => Create(repo, name, CheckoutLimit);
+
+    internal static Created Create(string repo, string name, TimeSpan limit)
     {
         if (!NamePattern.IsMatch(name)) throw new PluginError("A worktree name may use letters, digits, dots, dashes and underscores, up to 40 characters.");
         if (!Directory.Exists(repo)) throw new PluginError($"There's no folder at {repo}.");
@@ -47,7 +52,16 @@ public static class Worktrees
             Git(folder, "switch", "--quiet", "-c", branch, baseCommit);
             return new Created(folder, branch, baseCommit, Reused: true);
         }
-        Git(top, "worktree", "add", "--quiet", "-b", branch, folder, baseCommit);
+        try { Run(top, limit, "worktree", "add", "--quiet", "-b", branch, folder, baseCommit); }
+        catch (PluginError)
+        {
+            // Half a worktree would look like one with uncommitted work the next time.
+            Succeeds(top, "worktree", "remove", "--force", folder);
+            if (Directory.Exists(folder)) try { Directory.Delete(folder, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            Succeeds(top, "worktree", "prune");
+            Succeeds(top, "branch", "-D", branch);
+            throw;
+        }
         return new Created(folder, branch, baseCommit, Reused: false);
     }
 
@@ -84,7 +98,9 @@ public static class Worktrees
         catch (PluginError) { return false; }
     }
 
-    internal static string Git(string dir, params string[] args)
+    internal static string Git(string dir, params string[] args) => Run(dir, TimeSpan.FromSeconds(30), args);
+
+    private static string Run(string dir, TimeSpan limit, params string[] args)
     {
         var start = new ProcessStartInfo("git") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add("-C");
@@ -98,10 +114,12 @@ public static class Worktrees
             process.StandardInput.Close();   // git must not wait on whatever input this process has
             var output = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(30_000))
+            if (!process.WaitForExit(limit))
             {
-                try { process.Kill(); } catch (InvalidOperationException) { }
-                throw new PluginError($"git {args[0]} took too long.");
+                // git runs the checkout of a new worktree as a process of its own.
+                try { process.Kill(entireProcessTree: true); process.WaitForExit(5_000); }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) { /* it has just ended */ }
+                throw new PluginError($"git {args[0]} took more than {(limit.TotalMinutes >= 1 ? $"{limit.TotalMinutes:0} minutes" : $"{limit.TotalSeconds:0} seconds")}, so Agmen stopped it.");
             }
             if (process.ExitCode != 0)
                 throw new PluginError($"git {args[0]} failed: {error.Result.Trim()}");
