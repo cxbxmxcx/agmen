@@ -49,6 +49,7 @@ public partial class WorkspaceWindow : Window
     public WorkspaceWindow()
     {
         InitializeComponent();
+        DarkFrame.Apply(this, System.Windows.Media.Color.FromRgb(0x15, 0x15, 0x1C));
         Title = AppPaths.WorkspaceTitle;
         TabList.ItemsSource = _tabs;
         TabList.ContextMenu = BuildTabMenu();

@@ -18,39 +18,28 @@
                            Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button x:Name="WorkspaceButton" Content="&#x229E;" FontSize="14"
-                            Width="26" Height="24" Margin="0,0,4,0" Click="OnWorkspaceClick"
-                            ToolTip="Open the workspace, where Agmen hosts sessions as tabs (Ctrl+Alt+W)"
-                            Background="Transparent" BorderThickness="0"
-                            Foreground="{StaticResource TextSecondary}" Cursor="Hand"/>
-                    <Button x:Name="SaveSetButton" Content="&#x1F4BE;" FontSize="12"
-                            Width="26" Height="24" Margin="0,0,4,0" Click="OnSaveSetClick"
-                            ToolTip="Remember the current CLI sessions as a set"
-                            Background="Transparent" BorderThickness="0"
-                            Foreground="{StaticResource TextSecondary}" Cursor="Hand"/>
+                            Style="{StaticResource IconButton}" Margin="0,0,4,0" Click="OnWorkspaceClick"
+                            ToolTip="Open the workspace, where Agmen hosts sessions as tabs (Ctrl+Alt+W)"/>
+                    <Button x:Name="SaveSetButton" Content="&#x1F4BE;"
+                            Style="{StaticResource IconButton}" Margin="0,0,4,0" Click="OnSaveSetClick"
+                            ToolTip="Remember the current CLI sessions as a set"/>
                     <Button x:Name="LaunchSetButton" Content="&#x25B6;" FontSize="11" Visibility="Collapsed"
-                            Width="26" Height="24" Margin="0,0,4,0" Click="OnLaunchSetClick"
-                            Background="Transparent" BorderThickness="0"
-                            Foreground="{StaticResource AccentIdle}" Cursor="Hand"/>
+                            Style="{StaticResource IconButton}" Margin="0,0,4,0" Click="OnLaunchSetClick"
+                            Foreground="{StaticResource AccentIdle}"/>
                     <Button x:Name="RestoreButton" Visibility="Collapsed" Click="OnRestoreClick"
                             MouseRightButtonUp="OnRestoreDismiss"
-                            Content="&#x21BB; Restore" FontSize="11" Height="24" Padding="8,0"
-                            Margin="0,0,6,0" Cursor="Hand" BorderThickness="0"
+                            Content="&#x21BB; Restore" FontSize="11" Style="{StaticResource ToolButton}" Padding="8,4"
+                            Margin="0,0,6,0"
                             ToolTip="Reopen sessions that were running before shutdown as workspace tabs, resuming each conversation"
                             Background="#FF2E4A3A" Foreground="{StaticResource AccentIdle}"/>
-                    <ToggleButton x:Name="HideDormantButton" Content="&#x1F4A4;" FontSize="12"
-                                  Width="26" Height="24" Margin="0,0,4,0"
-                                  ToolTip="Hide dormant sessions (no activity for 30+ minutes)"
-                                  Background="Transparent" BorderThickness="0"
-                                  Foreground="{StaticResource TextSecondary}" Cursor="Hand"/>
-                    <ToggleButton x:Name="PinButton" Content="&#x1F4CC;" FontSize="12"
-                                  Width="26" Height="24" Margin="0,0,4,0" IsChecked="True"
-                                  ToolTip="Pinned: panel stays open. Unpin to auto-hide when it loses focus."
-                                  Background="Transparent" BorderThickness="0"
-                                  Foreground="{StaticResource TextSecondary}" Cursor="Hand"/>
-                    <Button Content="&#x2715;" FontSize="11" Width="26" Height="24"
-                            Click="OnHideClick" ToolTip="Hide (Ctrl+Alt+C to reopen)"
-                            Background="Transparent" BorderThickness="0"
-                            Foreground="{StaticResource TextSecondary}" Cursor="Hand"/>
+                    <ToggleButton x:Name="HideDormantButton" Content="&#x1F4A4;"
+                                  Style="{StaticResource IconButton}" Margin="0,0,4,0"
+                                  ToolTip="Hide dormant sessions (no activity for 30+ minutes)"/>
+                    <ToggleButton x:Name="PinButton" Content="&#x1F4CC;"
+                                  Style="{StaticResource IconButton}" Margin="0,0,4,0" IsChecked="True"
+                                  ToolTip="Pinned: panel stays open. Unpin to auto-hide when it loses focus."/>
+                    <Button Content="&#x2715;" FontSize="11" Style="{StaticResource IconButton}"
+                            Click="OnHideClick" ToolTip="Hide (Ctrl+Alt+C to reopen)"/>
                 </StackPanel>
             </DockPanel>
 
@@ -151,7 +140,7 @@
                                         <!-- Elapsed -->
                                         <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding Elapsed}"
                                                    FontSize="11.5" Foreground="{StaticResource TextSecondary}"
-                                                   VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0"/>
 
                                         <!-- Detail line -->
                                         <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,3,0,0"
@@ -162,7 +151,7 @@
 
                                         <!-- Usage -->
                                         <TextBlock Grid.Row="1" Grid.Column="2" Margin="8,3,0,0"
-                                                   Text="{Binding UsageText}" FontSize="11"
+                                                   Text="{Binding UsageText}" FontSize="11" HorizontalAlignment="Right"
                                                    Foreground="{StaticResource TextSecondary}"/>
 
                                         <!-- Git branch @ commit -->

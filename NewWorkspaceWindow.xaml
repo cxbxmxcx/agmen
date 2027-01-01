@@ -6,9 +6,7 @@
     <StackPanel Margin="18">
         <Label Content="Workspace _name" Target="{Binding ElementName=NameBox}"
                Foreground="{StaticResource TextPrimary}" Padding="0,0,0,6"/>
-        <TextBox x:Name="NameBox" MaxLength="64" Padding="6" TextChanged="OnNameChanged"
-                 Background="{StaticResource CardBg}" Foreground="{StaticResource TextPrimary}"
-                 CaretBrush="{StaticResource TextPrimary}"/>
+        <TextBox x:Name="NameBox" MaxLength="64" Padding="6" TextChanged="OnNameChanged"/>
         <TextBlock x:Name="ErrorText" Foreground="{StaticResource AccentBusy}"
                    Margin="0,6,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">

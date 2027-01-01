@@ -18,6 +18,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
 OutputBaseFilename=Agmen-Setup-x64
+SetupIconFile=..\Agmen.ico
 UninstallDisplayIcon={app}\Agmen.exe
 VersionInfoVersion={#AppVersion}
 WizardStyle=modern

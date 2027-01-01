@@ -5,30 +5,7 @@
              Background="#FF101016" PreviewKeyDown="OnPreviewKeyDown">
 
     <UserControl.Resources>
-        <!-- A row's buttons stand out from the card; the tree's button is tinted, Forget is quiet -->
-        <Style x:Key="RowButton" TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="Background" Value="#FF363645"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="10,4"/>
-            <Setter Property="Margin" Value="8,0,0,0"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"
-                                BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FF8E8EA8"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <!-- A row's buttons: the tree's is tinted, Forget is quiet -->
         <Style x:Key="TreeButton" TargetType="Button" BasedOn="{StaticResource RowButton}">
             <Setter Property="Background" Value="#FF453B66"/>
         </Style>
@@ -43,9 +20,7 @@
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="18,0,0,0">
                 <TextBlock Text="Find" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="12"
                            Foreground="{StaticResource TextSecondary}"/>
-                <TextBox x:Name="Search" Width="240" TextChanged="OnSearchChanged" Padding="6,4" FontSize="12.5"
-                         Background="#FF15151C" Foreground="{StaticResource TextPrimary}" BorderBrush="#FF2A2A36"
-                         CaretBrush="{StaticResource TextPrimary}"
+                <TextBox x:Name="Search" Width="240" TextChanged="OnSearchChanged" FontSize="12.5"
                          ToolTip="Filter by title, folder, agent or note. A tree shows whole when one of its sessions matches."/>
             </StackPanel>
             <TextBlock x:Name="Description" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"

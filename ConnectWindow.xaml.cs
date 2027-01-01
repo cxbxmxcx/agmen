@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using Agmen.Agents;
+using Agmen.Services;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
 using MessageBox = System.Windows.MessageBox;
@@ -22,6 +23,7 @@ public partial class ConnectWindow : Window
     public ConnectWindow(string? reason = null)
     {
         InitializeComponent();
+        DarkFrame.Apply(this);
         if (reason is not null)
         {
             Reason.Text = reason;

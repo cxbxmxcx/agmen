@@ -37,8 +37,8 @@
             <StackPanel>
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                        <Button x:Name="ConnectButton" Content="Connect" Style="{StaticResource ToolButton}" Click="OnConnect"/>
-                        <Button x:Name="DisconnectButton" Content="Disconnect" Style="{StaticResource ToolButton}" Margin="8,0,0,0"
+                        <Button x:Name="ConnectButton" Content="Connect" Style="{StaticResource RowButton}" Click="OnConnect"/>
+                        <Button x:Name="DisconnectButton" Content="Disconnect" Style="{StaticResource RowButton}"
                                 Click="OnDisconnect"/>
                     </StackPanel>
                     <StackPanel>
@@ -60,7 +60,7 @@
         <!-- Only while Kimi Code's config still has what an earlier version's Connect wrote there -->
         <Border x:Name="KimiCard" Style="{StaticResource AgentCard}" Visibility="Collapsed">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Remove" Style="{StaticResource ToolButton}" VerticalAlignment="Top"
+                <Button DockPanel.Dock="Right" Content="Remove" Style="{StaticResource RowButton}" VerticalAlignment="Top"
                         Click="OnRemoveKimi"/>
                 <StackPanel>
                     <TextBlock Text="Kimi Code" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>

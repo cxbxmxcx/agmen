@@ -11,6 +11,7 @@ public partial class NewWorkspaceWindow : Window
     public NewWorkspaceWindow(string? name = null, string? action = null)
     {
         InitializeComponent();
+        DarkFrame.Apply(this);
         if (action is not null) OpenButton.Content = action;
         if (name is not null)
         {

@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Agmen.Memory;
+using Agmen.Services;
 using Brush = System.Windows.Media.Brush;
 using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
@@ -34,6 +35,7 @@ internal sealed class MemoryWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Res("PanelBg");
         Foreground = Res("TextPrimary");
+        DarkFrame.Apply(this);
 
         var page = new DockPanel { Margin = new Thickness(16) };
         var top = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
@@ -112,9 +114,11 @@ internal sealed class MemoryWindow : Window
         long context = tab?.Session?.Info.ContextTokens ?? 0;
         var parts = new List<string>
         {
-            state.Updated is { } at ? $"Updated {Ago(at)}, {state.Updates} time{(state.Updates == 1 ? "" : "s")} so far" : "Not updated yet: it updates after the session's next turn",
-            context > 0 ? $"conversation {WorkingMemory.Used(context, state) / 1000:N0}k of a {state.Budget / 1000:N0}k budget"
-                + (state.Fixed is > 0 and var fixedPart ? $", and {fixedPart / 1000:N0}k of instructions and tools" : "") : "",
+            state.Updated is { } at ? $"Updated {Ago(at)}, {state.Updates} time{(state.Updates == 1 ? "" : "s")} so far"
+                : _keep.IsChecked == true ? "Not updated yet: it updates after the session's next turn" : "Off for this session",
+            // Until the first update has measured it, how much of the context is conversation isn't known.
+            context > 0 && state.Fixed is { } fixedPart ? $"conversation {WorkingMemory.Used(context, state) / 1000:N0}k of a {state.Budget / 1000:N0}k budget"
+                + (fixedPart > 0 ? $", and {fixedPart / 1000:N0}k of instructions and tools" : "") : "",
             state.Refreshes > 0 ? $"started over {state.Refreshes} time{(state.Refreshes == 1 ? "" : "s")}" : "",
         };
         _status.Text = string.Join(" · ", parts.Where(p => p.Length > 0)) + (state.Problem is { } problem ? $"\nLast try failed: {problem}" : "");

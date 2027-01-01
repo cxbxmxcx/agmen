@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Agmen.Agents;
+using Agmen.Services;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
 using ComboBox = System.Windows.Controls.ComboBox;
@@ -29,6 +30,7 @@ public partial class AgentSettingsWindow : Window
     public AgentSettingsWindow()
     {
         InitializeComponent();
+        DarkFrame.Apply(this);
         foreach (var agent in AgentProfiles.All.Where(AgentProfiles.IsInstalled)) Cards.Children.Add(Card(agent));
         Loaded += async (_, _) =>
         {

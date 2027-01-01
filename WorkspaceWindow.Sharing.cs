@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Agmen.Agents;
 using Agmen.Hosting;
+using Agmen.Services;
 using Button = System.Windows.Controls.Button;
 using ComboBox = System.Windows.Controls.ComboBox;
 using ContextMenu = System.Windows.Controls.ContextMenu;
@@ -35,6 +36,7 @@ public partial class WorkspaceWindow
             ShowInTaskbar = false,
         };
         dialog.SetResourceReference(BackgroundProperty, "PanelBg");
+        DarkFrame.Apply(dialog);
         var panel = new DockPanel { Margin = new Thickness(18) };
         dialog.Content = panel;
 
@@ -51,9 +53,6 @@ public partial class WorkspaceWindow
             Text = source.SelectedText ?? "",
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
-        message.SetResourceReference(BackgroundProperty, "CardBg");
-        message.SetResourceReference(ForegroundProperty, "TextPrimary");
-        message.SetResourceReference(TextBox.CaretBrushProperty, "TextPrimary");
         var fields = new StackPanel();
         Label Field(string caption, UIElement target)
         {

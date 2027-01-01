@@ -9,6 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Agmen</AssemblyName>
     <RootNamespace>Agmen</RootNamespace>
+    <ApplicationIcon>Agmen.ico</ApplicationIcon>
     <Version>0.5.2</Version>
     <!-- Program.Main decides between the tray app and the headless MCP server (dash-dash-mcp). -->
     <StartupObject>Agmen.Program</StartupObject>

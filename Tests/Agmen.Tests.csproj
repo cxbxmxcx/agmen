@@ -9,6 +9,5 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Agmen.csproj" />
-    <EmbeddedResource Include="../App.xaml" LogicalName="WorkspaceTheme.xaml" />
   </ItemGroup>
 </Project>

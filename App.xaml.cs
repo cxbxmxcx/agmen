@@ -114,6 +114,7 @@ public partial class App : Application
             _tray.ShowBalloonTip(8000, $"{_label} · primary session", text, WinForms.ToolTipIcon.Info);
         };
 
+        WinForms.ToolStripManager.Renderer = new DarkMenu();
         var menu = new WinForms.ContextMenuStrip();
         menu.Items.Add("Open workspace" + (AppPaths.OwnsGlobalHotkeys ? "  (Ctrl+Alt+W)" : ""), null, (_, _) => _workspace.ShowWorkspace());
         var workspaces = new WinForms.ToolStripMenuItem("Workspaces");
@@ -227,7 +228,7 @@ public partial class App : Application
         base.OnExit(e);
     }
 
-    /// <summary>Draws the tray icon in code so no .ico asset needs shipping.</summary>
+    /// <summary>Agmen.ico's mark, with the dot in the color of the sessions' state. Its dark disc shows the light ring on a light taskbar too.</summary>
     private static Icon CreateTrayIcon(Color ringColor, Color dotColor)
     {
         using var bmp = new Bitmap(32, 32);
@@ -235,10 +236,12 @@ public partial class App : Application
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Color.Transparent);
+            using var disc = new SolidBrush(Color.FromArgb(27, 27, 36));
+            g.FillEllipse(disc, 0.75f, 0.75f, 30.5f, 30.5f);
             using var ring = new Pen(ringColor, 3.5f);
-            g.DrawEllipse(ring, 4, 4, 24, 24);
+            g.DrawEllipse(ring, 4.7f, 4.7f, 22.6f, 22.6f);
             using var dot = new SolidBrush(dotColor);
-            g.FillEllipse(dot, 11, 11, 10, 10);
+            g.FillEllipse(dot, 10.8f, 10.8f, 10.4f, 10.4f);
         }
         IntPtr h = bmp.GetHicon();
         try { return (Icon)Icon.FromHandle(h).Clone(); }

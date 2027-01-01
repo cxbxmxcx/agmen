@@ -227,7 +227,7 @@ public sealed class InspectorView : UserControl
             Cell(legend, new Border { Width = 11, Height = 11, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Palette[i]), Margin = new Thickness(0, 4, 8, 0), VerticalAlignment = VerticalAlignment.Top }, row, 0);
             Cell(legend, Text(p.Name, dim: p.Tokens == 0, right: 18), row, 1);
             Cell(legend, Text(p.Tokens == 0 ? "–" : $"~{p.Tokens:N0}", dim: p.Tokens == 0, align: TextAlignment.Right, mono: true), row, 2);
-            Cell(legend, Text(total == 0 || p.Tokens == 0 ? "" : $"{p.Tokens * 100.0 / total:N0}%", dim: true, align: TextAlignment.Right, mono: true, left: 18), row, 3);
+            Cell(legend, Text(total == 0 || p.Tokens == 0 ? "" : Share(p.Tokens, total), dim: true, align: TextAlignment.Right, mono: true, left: 18), row, 3);
         }
         legend.Margin = new Thickness(0, 12, 0, 0);
         page.Children.Add(legend);
@@ -455,21 +455,21 @@ public sealed class InspectorView : UserControl
         return grid;
     }
 
-    private static DataTemplate RowTemplate() => (DataTemplate)XamlReader.Parse("""
+    private DataTemplate RowTemplate() => (DataTemplate)XamlReader.Parse("""
         <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
           <Grid Opacity="{Binding Opacity}" Margin="0,1">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="112"/><ColumnDefinition Width="98"/><ColumnDefinition Width="170"/>
               <ColumnDefinition Width="64"/><ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Time}" Foreground="#FF8A8A9A" FontFamily="Cascadia Mono, Consolas" FontSize="11"/>
+            <TextBlock Text="{Binding Time}" Foreground="#FF8A8A9A" FontFamily="Cascadia Mono, Consolas" FontSize="11" Margin="0,DROP,0,0"/>
             <TextBlock Grid.Column="1" Text="{Binding Kind}" Foreground="{Binding KindBrush}" FontSize="11.5"/>
-            <TextBlock Grid.Column="2" Text="{Binding Name}" FontFamily="Cascadia Mono, Consolas" FontSize="11" Margin="0,0,10,0" TextTrimming="CharacterEllipsis"/>
-            <TextBlock Grid.Column="3" Text="{Binding Size}" Foreground="#FF8A8A9A" FontFamily="Cascadia Mono, Consolas" FontSize="11" TextAlignment="Right" Margin="0,0,12,0"/>
+            <TextBlock Grid.Column="2" Text="{Binding Name}" FontFamily="Cascadia Mono, Consolas" FontSize="11" Margin="0,DROP,10,0" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Grid.Column="3" Text="{Binding Size}" Foreground="#FF8A8A9A" FontFamily="Cascadia Mono, Consolas" FontSize="11" TextAlignment="Right" Margin="0,DROP,12,0"/>
             <TextBlock Grid.Column="4" Text="{Binding Preview}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
           </Grid>
         </DataTemplate>
-        """);
+        """.Replace("DROP", MonoDrop(11.5, 11).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)));
 
     // ------------------------------------------------------------ charts
 
@@ -486,7 +486,7 @@ public sealed class InspectorView : UserControl
                 Background = new SolidColorBrush(Palette[i]),
                 CornerRadius = new CornerRadius(3),
                 Margin = new Thickness(0, 0, 2, 0),
-                ToolTip = $"{parts[i].Name}: ~{parts[i].Tokens:N0} tokens, {parts[i].Tokens * 100.0 / total:N0}%",
+                ToolTip = $"{parts[i].Name}: ~{parts[i].Tokens:N0} tokens, {Share(parts[i].Tokens, total)}",
             };
             Grid.SetColumn(piece, bar.ColumnDefinitions.Count - 1);
             bar.Children.Add(piece);
@@ -548,6 +548,9 @@ public sealed class InspectorView : UserControl
     }
 
     // ------------------------------------------------------------ helpers
+
+    /// <summary>A part's share in percent. A part that is there never shows as none of it.</summary>
+    private static string Share(long tokens, long total) => tokens * 200 < total ? "<1%" : $"{tokens * 100.0 / total:N0}%";
 
     /// <summary>Tokens per character of text: the agent's count over the text in the context, or a quarter.</summary>
     private static double PerChar(SessionInspection d)
@@ -635,10 +638,15 @@ public sealed class InspectorView : UserControl
         TextWrapping = TextWrapping.Wrap,
         TextAlignment = align,
         FontSize = mono ? 12 : 12.5,
-        FontFamily = mono ? new FontFamily("Cascadia Mono, Consolas") : FontFamily,
+        FontFamily = mono ? MonoFont : FontFamily,
         Foreground = color ?? Res(dim ? "TextSecondary" : "TextPrimary"),
-        Margin = new Thickness(left, top, right, bottom),
+        Margin = new Thickness(left, top + (mono ? MonoDrop(12.5, 12) : 0), right, bottom),
     };
+
+    private static readonly FontFamily MonoFont = new("Cascadia Mono, Consolas");
+
+    /// <summary>How far down monospaced text starts, so that it stands on the same line as the text beside it.</summary>
+    private double MonoDrop(double size, double monoSize) => Math.Max(0, FontFamily.Baseline * size - MonoFont.Baseline * monoSize);
 
     private TextBlock Link(string text, Action click)
     {
@@ -659,7 +667,7 @@ public sealed class InspectorView : UserControl
         AcceptsReturn = true,
         TextWrapping = TextWrapping.Wrap,
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+        FontFamily = MonoFont,
         FontSize = 12,
         Padding = new Thickness(8),
         Height = height,

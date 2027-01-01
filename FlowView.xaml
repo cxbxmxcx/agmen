@@ -73,9 +73,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- No light corner between two scroll bars -->
-        <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#FF101016"/>
-        <Style TargetType="CheckBox">
+        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
             <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Margin" Value="0,3,14,3"/>

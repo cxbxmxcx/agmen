@@ -4,8 +4,6 @@ using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows;
-using System.Windows.Markup;
-using System.Xml.Linq;
 using Agmen.Agents;
 using Agmen.Hosting;
 using Agmen.Orchestration;
@@ -20,12 +18,7 @@ internal static class NativeConversationChecks
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         // Load the actual workspace styles without starting the tray app, monitor or control pipe.
-        using var theme = typeof(NativeConversationChecks).Assembly.GetManifestResourceStream("WorkspaceTheme.xaml")!;
-        var root = XDocument.Load(theme).Root!;
-        var resources = root.Elements().Single();
-        resources.Name = root.Name.Namespace + "ResourceDictionary";
-        resources.SetAttributeValue(XNamespace.Xmlns + "x", root.GetNamespaceOfPrefix("x")!.NamespaceName);
-        app.Resources = (ResourceDictionary)XamlReader.Parse(resources.ToString());
+        app.Resources = new ResourceDictionary { Source = new Uri("pack://application:,,,/Agmen;component/Theme.xaml") };
         ExceptionDispatchInfo? failure = null;
         app.Dispatcher.InvokeAsync(async () =>
         {
