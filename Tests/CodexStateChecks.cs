@@ -5,9 +5,9 @@ using Agmen.Hosting;
 namespace Agmen.Tests;
 
 /// <summary>
-/// What Codex 0.177 announced in a pseudoconsole: idle at its prompt, working once a message went
-/// in, done when the turn ended, blocked while a command waited for approval, and idle when Esc
-/// stopped that turn.
+/// What Codex 0.177 and later announce in a pseudoconsole: idle at its prompt, working once a
+/// message went in, done or error when the turn ended, blocked while a command waited for approval,
+/// and the questions it can start with, each under an id of its own.
 /// </summary>
 internal static class CodexStateChecks
 {
@@ -15,27 +15,26 @@ internal static class CodexStateChecks
 
     internal static void Run()
     {
-        Expect(Osc("state=idle:app=codex"), "idle");
-        Expect("text" + Osc("state=working:app=codex") + "more", "busy");
-        Expect(Osc("state=blocked:app=codex:kind=permission"), "waiting");
-        Expect(Osc("state=blocked:app=codex:kind=question:id=startup/update"), "waiting");
-        Expect(Osc("state=done:app=codex", "\x1b\\"), "idle");
-        Expect(Osc("state=clear"), "");
-        Expect(Osc("state=working:app=codex") + "\x1b]0;title\x07" + Osc("state=blocked:app=codex:kind=permission"), "waiting");
-        Expect("\x1b]0;[ ! ] Action Required | codex\x07", null);
-        Expect(Osc("state=thinking:app=codex"), null);
+        Expect("idle", Osc("state=idle:app=codex"));
+        Expect("busy", "text" + Osc("state=working:app=codex") + "more");
+        Expect("waiting", Osc("state=blocked:app=codex:kind=permission"));
+        Expect("idle", Osc("state=done:app=codex", "\x1b\\"));
+        Expect("idle", Osc("state=working:app=codex"), Osc("state=error:app=codex"));
+        Expect(null, Osc("state=idle:app=codex"), Osc("state=clear"));
+        Expect("waiting", Osc("state=working:app=codex") + "\x1b]0;title\x07" + Osc("state=blocked:app=codex:kind=permission"));
+        Expect(null, "\x1b]0;[ ! ] Action Required | codex\x07");
+        Expect("busy", Osc("state=working:app=codex"), Osc("state=thinking:app=codex"));
+        Expect("idle", "\x1b]7501;" + new string('x', 400), Osc("state=idle:app=codex"));
+
+        // A question Codex starts with comes and goes without a word about the session itself.
+        Expect("waiting", Osc("state=blocked:app=codex:kind=permission:id=startup/trust"));
+        Expect(null, Osc("state=blocked:app=codex:kind=permission:id=startup/trust"), Osc("state=clear:id=startup/trust"));
+        Expect("waiting", Osc("state=idle:app=codex"), Osc("state=blocked:app=codex:kind=permission:id=startup/hooks"));
+        Expect("idle", Osc("state=idle:app=codex"), Osc("state=blocked:app=codex:kind=permission:id=startup/hooks"), Osc("state=clear:id=startup/hooks"));
 
         // An announcement split between two pieces of output, anywhere along it.
         var whole = "abc" + Osc("state=blocked:app=codex:kind=permission") + "def";
-        for (int cut = 1; cut < whole.Length; cut++)
-        {
-            var first = CodexTerminalState.Read(whole[..cut], out var carry);
-            var second = CodexTerminalState.Read(carry + whole[cut..], out var rest);
-            if ((second ?? first) != "waiting" || rest.Length != 0)
-                throw new Exception($"A Codex state cut after {cut} characters read as {second ?? first ?? "nothing"}.");
-        }
-        if (CodexTerminalState.Read("\x1b]7501;" + new string('x', 400), out var none) is not null || none.Length != 0)
-            throw new Exception("An announcement that never ends was kept.");
+        for (int cut = 1; cut < whole.Length; cut++) Expect("waiting", whole[..cut], whole[cut..]);
 
         // The terminal's word is the tab's status, whatever the session file had.
         var monitor = new AgentMonitor();
@@ -48,14 +47,18 @@ internal static class CodexStateChecks
         monitor.OnHook(tab, "notify", new System.Text.Json.Nodes.JsonObject { ["thread-id"] = tab.SessionId });
         Status(monitor, tab, "idle", "idle");
         Status(monitor, tab, "busy", "busy");
+        // A question it started with is answered before its prompt is there.
+        Status(monitor, tab, "waiting", "waiting");
+        Status(monitor, tab, null, "idle");
         Console.WriteLine("Codex state checks passed.");
     }
 
-    private static void Expect(string output, string? status)
+    private static void Expect(string? status, params string[] output)
     {
-        var got = CodexTerminalState.Read(output, out _);
-        if (got != status)
-            throw new Exception($"Codex output {output.Replace("\x1b", "ESC").Replace("\x07", "BEL")} read as {got ?? "null"}, not {status ?? "null"}.");
+        var state = new CodexTerminalState();
+        foreach (var piece in output) state.Read(piece);
+        if (state.Status != status)
+            throw new Exception($"Codex output {string.Concat(output).Replace("\x1b", "ESC").Replace("\x07", "BEL")} read as {state.Status ?? "null"}, not {status ?? "null"}.");
     }
 
     private static void Status(AgentMonitor monitor, AgentTabRef tab, string? terminal, string expected)

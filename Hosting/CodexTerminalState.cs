@@ -3,61 +3,68 @@ namespace Agmen.Hosting;
 /// <summary>
 /// Codex announces its state in the terminal as OSC 7501, for example
 /// <c>ESC ] 7501 ; state=blocked:app=codex:kind=permission BEL</c>. The states are idle (at
-/// the prompt), working, blocked (an approval or a question waits on the user), done (a turn
-/// ended) and clear (Codex is leaving). The session file says nothing about approvals, so this is
-/// the only way to see one.
+/// the prompt), working, blocked (an approval or a question waits on the user), done and error (a
+/// turn ended) and clear. The session file says nothing about approvals, so this is the only way
+/// to see one. A question Codex asks as it starts, such as whether to trust the folder or a hook,
+/// is announced and cleared under an id of its own, and leaves the session's state as it was.
+/// One of these follows one run of Codex.
 /// </summary>
-public static class CodexTerminalState
+public sealed class CodexTerminalState
 {
     private const string Start = "\x1b]7501;";
     /// <summary>An announcement is short; anything longer that never ends isn't one.</summary>
     private const int MaxLength = 256;
 
-    /// <summary>
-    /// The status of the last complete announcement in <paramref name="text"/>: "busy", "waiting"
-    /// or "idle", "" when Codex cleared its state, or null when there is none. An announcement cut
-    /// off at the end goes into <paramref name="carry"/>, to go in front of the next output.
-    /// </summary>
-    public static string? Read(string text, out string carry)
+    /// <summary>What Codex has announced and not cleared, by id; its own state is under "".</summary>
+    private readonly Dictionary<string, string> _records = new(StringComparer.Ordinal);
+    private string _carry = "";
+    private volatile string? _status;
+
+    /// <summary>"busy", "waiting" or "idle"; null until Codex has announced something, and after it cleared everything.</summary>
+    public string? Status => _status;
+
+    /// <summary>Take in what Codex wrote next. An announcement may be cut anywhere between two pieces of output.</summary>
+    public void Read(string output)
     {
-        string? last = null;
-        carry = "";
+        var text = _carry + output;
+        _carry = "";
         int i = 0;
         while ((i = text.IndexOf(Start, i, StringComparison.Ordinal)) >= 0)
         {
             int body = i + Start.Length;
-            int end = text.IndexOfAny(new[] { '\x07', '\x1b' }, body);
+            int end = text.IndexOfAny(['\x07', '\x1b'], body);
             if (end < 0)
             {
-                if (text.Length - i <= MaxLength) carry = text[i..];
-                return last;
+                if (text.Length - i <= MaxLength) _carry = text[i..];
+                return;
             }
-            last = Status(text[body..end]) ?? last;
+            Apply(text[body..end]);
             i = end;
         }
         // The start of an announcement may itself be cut off.
         for (int n = Math.Min(Start.Length - 1, text.Length); n > 0; n--)
             if (text.EndsWith(Start[..n], StringComparison.Ordinal))
             {
-                carry = Start[..n];
+                _carry = Start[..n];
                 break;
             }
-        return last;
     }
 
-    /// <summary>"state=working:app=codex" → "busy"; unknown states → null.</summary>
-    public static string? Status(string body)
+    /// <summary>One announcement, such as "state=working:app=codex". One with a state Agmen doesn't know changes nothing.</summary>
+    private void Apply(string body)
     {
-        string? state = null;
+        string state = "", id = "";
         foreach (var part in body.Split(':'))
             if (part.StartsWith("state=", StringComparison.Ordinal)) state = part[6..];
-        return state switch
+            else if (part.StartsWith("id=", StringComparison.Ordinal)) id = part[3..];
+        switch (state)
         {
-            "working" => "busy",
-            "blocked" => "waiting",
-            "idle" or "done" => "idle",
-            "clear" => "",
-            _ => null,
-        };
+            case "working": _records[id] = "busy"; break;
+            case "blocked": _records[id] = "waiting"; break;
+            case "idle" or "done" or "error": _records[id] = "idle"; break;
+            case "clear": _records.Remove(id); break;
+            default: return;
+        }
+        _status = _records.ContainsValue("waiting") ? "waiting" : _records.GetValueOrDefault("");
     }
 }

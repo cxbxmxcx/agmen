@@ -95,7 +95,6 @@ internal sealed class PortableTranscript(TextWriter output)
     }
 
     private static readonly Regex Reminder = new(@"<system-reminder>[\s\S]*?(?:</system-reminder>|$)", RegexOptions.Compiled);
-    private static readonly Regex CodexContext = new(@"\G\s*<(environment_context|codex_internal_context|permissions instructions|collaboration_mode|skills_instructions|subagent_notification|turn_aborted)(?:\s[^>]*)?>[\s\S]*?(?:</\1>|$)", RegexOptions.Compiled);
     private static readonly Regex PeerMessage = new(@"<cross-session-message\b[^>]*>([\s\S]*?)(?:</cross-session-message>|$)", RegexOptions.Compiled);
 
     private void Claude(JsonElement row)
@@ -146,12 +145,9 @@ internal sealed class PortableTranscript(TextWriter output)
         switch (Str(item, "type"))
         {
             case "message" when Str(item, "role") is "user" or "assistant":
-                var role = Str(item, "role");
-                var content = Field(item, "content");
-                if (role == "assistant") Entry("Codex", Parts(content));
-                else if (content.ValueKind == JsonValueKind.Array)
-                    foreach (var part in content.EnumerateArray()) CodexUser(Part(part));
-                else CodexUser(Parts(content));
+                if (Str(item, "role") == "assistant") Entry("Codex", Parts(Field(item, "content")));
+                else foreach (var piece in CodexMessage.Split(item))
+                    if (piece.Added is null) Entry("User", piece.Text);
                 break;
             case "function_call":
                 var name = Str(item, "name");
@@ -165,12 +161,6 @@ internal sealed class PortableTranscript(TextWriter output)
                 ToolResult(id, value.ValueKind == JsonValueKind.Object ? Details(value) : Parts(value));
                 break;
         }
-    }
-
-    private void CodexUser(string? text)
-    {
-        if (text is null || text.StartsWith("# AGENTS.md instructions for ", StringComparison.Ordinal)) return;
-        Entry("User", CodexContext.Replace(text, ""));
     }
 
     private static readonly Regex UserRequest = new(@"<USER_REQUEST>([\s\S]*?)</USER_REQUEST>", RegexOptions.Compiled);
@@ -241,7 +231,8 @@ internal sealed class PortableTranscript(TextWriter output)
         var kind => Attachment(kind)
     };
 
-    private static string? Attachment(string? kind) => kind switch
+    /// <summary>What stands for a picture or file in the text; null for a part of another kind.</summary>
+    internal static string? Attachment(string? kind) => kind switch
     {
         "image" or "image_url" or "input_image" or "output_image" => "[image]",
         "document" or "file" or "input_file" or "resource" => "[attachment]",

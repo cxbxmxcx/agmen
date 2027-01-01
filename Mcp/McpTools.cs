@@ -251,7 +251,7 @@ public static class McpTools
             "inherit_context": { "type": "boolean", "default": false, "description": "Give a fresh child a frozen copy of your recorded conversation, including any history you inherited. The child gets a short handoff and can page through the copy with read_handoff. Choose this option only when the child needs that history. Use it without resume_session_id." },
             "color": { "type": "string", "enum": COLORS, "description": "Color code for its card: bug (red), planning (blue), execution (yellow), ready (green)." },
             "model": { "type": "string", "description": "A model for the child, such as opus or sonnet for Claude Code, gpt-6.1-sol for Codex, or gemini-4-argon-high for Antigravity. Default: the user's setting for that agent." },
-            "effort": { "type": "string", "enum": ["low", "medium", "high", "xhigh", "max", "ultra"], "description": "Reasoning effort for the child; ultra is Codex only. Default: the user's setting for that agent." }
+            "effort": { "type": "string", "enum": ["none", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"], "description": "Reasoning effort for the child. none is for Antigravity; ultra and persistent are for some Codex models. Default: the user's setting for that agent." }
           }
         }
       },

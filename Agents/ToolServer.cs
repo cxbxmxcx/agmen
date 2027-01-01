@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Agmen.Services;
 
 namespace Agmen.Agents;
@@ -61,22 +62,26 @@ public static class ToolServer
 
     /// <summary>
     /// The command an Antigravity hook runs. Antigravity passes it to cmd /c as one quoted argument,
-    /// which turns quotes inside it into \" that cmd can't read, so the path goes in unquoted: as it
-    /// is when it has no spaces, or else as its 8.3 short form.
+    /// which turns quotes inside it into \" that cmd can't read, so the path goes in unquoted.
     /// </summary>
-    public static string AntigravityHookCommand(string evt) => $"{UnquotedExe()} --hook agy {evt}";
+    public static string AntigravityHookCommand(string evt) => $"{Unquoted(Exe)} --hook agy {evt}";
 
-    private static string UnquotedExe()
+    /// <summary>
+    /// A path cmd can run without quotes: in its 8.3 short form when it has spaces and Windows keeps
+    /// one, which not every drive does, and with a caret before each character cmd would read as its own.
+    /// </summary>
+    internal static string Unquoted(string exe, bool shorten = true)
     {
-        var exe = Exe;
-        if (!exe.Contains(' ')) return exe;
-        var buffer = new StringBuilder(1024);
-        uint length = GetShortPathName(exe, buffer, (uint)buffer.Capacity);
-        var shortPath = buffer.ToString();
-        if (length > 0 && length < buffer.Capacity && !shortPath.Contains(' ')) return shortPath;
-        Log.Write($"connect: {exe} has spaces and no short name, so Antigravity's hooks can't run it");
-        return $"\"{exe}\"";
+        if (shorten && exe.Contains(' '))
+        {
+            var buffer = new StringBuilder(1024);
+            uint length = GetShortPathName(exe, buffer, (uint)buffer.Capacity);
+            if (length > 0 && length < buffer.Capacity && buffer.ToString() is var shortPath && !shortPath.Contains(' ')) exe = shortPath;
+        }
+        return CmdSpecial.Replace(exe, "^$0");
     }
+
+    private static readonly Regex CmdSpecial = new("[ &()^,;=]", RegexOptions.Compiled);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint GetShortPathName(string longPath, StringBuilder shortPath, uint bufferLength);

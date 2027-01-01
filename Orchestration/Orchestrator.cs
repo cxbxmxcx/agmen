@@ -378,8 +378,13 @@ public sealed partial class Orchestrator
             throw new ToolError("A model name may use letters, digits and . _ : / @ + - [ ], such as opus or gpt-6.1-sol.");
         var effort = Str(args, "effort")?.Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(effort)) effort = null;
-        else if (!AgentSettings.Efforts(agent).Contains(effort))
-            throw new ToolError($"{AgentProfiles.DisplayName(agent)} takes these efforts: {string.Join(", ", AgentSettings.Efforts(agent))}.");
+        else
+        {
+            var runs = model ?? AgentSettings.For(agent).Model;
+            var efforts = AgentSettings.Efforts(agent, runs);
+            if (!efforts.Contains(effort))
+                throw new ToolError($"{AgentProfiles.DisplayName(agent)}{(runs is null ? "" : $" with {runs}")} takes these efforts: {string.Join(", ", efforts)}.");
+        }
 
         var role = PluginRoleFor(Str(args, "role"));
         var folder = FolderOf(Str(args, "folder"));

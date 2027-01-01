@@ -385,7 +385,13 @@ public sealed class AgentMonitor
     /// </summary>
     private static void ApplyCodexTerminal(AgentTabRef tab, Track t)
     {
-        if (tab.TerminalStatus is not { Length: > 0 } status) return;
+        if (tab.TerminalStatus is not { } status)
+        {
+            // The question Codex started with is answered, and its prompt hasn't come up yet.
+            if (t.TerminalStatus == "waiting") t.Become("idle");
+            t.TerminalStatus = null;
+            return;
+        }
         if (status == t.TerminalStatus && status == t.Status) return;
         if (status != t.TerminalStatus) t.LastActivity = DateTimeOffset.Now;
         t.TerminalStatus = status;

@@ -56,6 +56,13 @@ internal static class TurnChecks
         tab.UpdateFrom(Info("idle", typedAt.AddSeconds(1)));
         Check(tab.TakeTurnReport() is null && tab.MessageUnderWay, "a background command that ends isn't a turn");
 
+        // A session may start with a question, such as an approval left open or whether to trust a hook.
+        foreach (var agent in AgentProfiles.All)
+        {
+            tab = new HostedTab(Environment.CurrentDirectory, null, agent: agent);
+            Check(tab.UpdateFrom(Info("waiting", start)) == "waiting" && tab.UpdateFrom(Info("waiting", start)) is null, $"the user hears of a question {agent} starts with, once");
+        }
+
         // In Claude Code, Enter after a backslash only adds a line; elsewhere Enter sends the draft.
         foreach (var agent in AgentProfiles.All)
         {

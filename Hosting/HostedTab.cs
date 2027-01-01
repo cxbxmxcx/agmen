@@ -45,11 +45,9 @@ public sealed class HostedTab : INotifyPropertyChanged
 
     private volatile bool _bracketedPaste;
     private string _tail = "";
-    // What Codex last announced in the terminal ("busy", "waiting", "idle"), or null before it
-    // announces anything. Set on the read thread; the agent monitor reads it each poll.
-    private volatile string? _codexStatus;
-    private string _codexCarry = "";
-    // Claude's question whether to trust the folder, seen on screen before its prompt came up.
+    // What Codex announces in the terminal. Fed on the read thread; the agent monitor reads it each poll.
+    private volatile CodexTerminalState _codexState = new();
+    // The agent's question whether to trust the folder, seen on screen before its prompt came up.
     // Set on the read thread; the next poll turns it into an alert, once.
     private volatile bool _trustQuestion;
     private bool _trustQuestionTaken;
@@ -249,8 +247,7 @@ public sealed class HostedTab : INotifyPropertyChanged
         _hwnd = IntPtr.Zero;
         _bracketedPaste = false;
         _tail = "";
-        _codexStatus = null;
-        _codexCarry = "";
+        _codexState = new CodexTerminalState();
         _trustQuestion = false;
         _trustQuestionTaken = false;
         _screenTail = "";
@@ -609,7 +606,8 @@ public sealed class HostedTab : INotifyPropertyChanged
             _lastDelivered = null;   // it started its turn
         }
         if (_lastStatus == "busy" && status != "busy" && _busyIsWork) alert = status == "waiting" ? "waiting" : "finished";
-        else if (status == "waiting" && _lastStatus is not null && _lastStatus != "waiting") alert = "waiting";
+        // The first thing Agmen sees of a session may be a question it starts with.
+        else if (status == "waiting" && _lastStatus != "waiting") alert = "waiting";
         // A turn can also end while it waits on the user: they cancel it, or dismiss its question.
         else if (_lastStatus == "waiting" && AtRest(status) && _busyIsWork) alert = "finished";
         // A turn its parent started is the parent's to follow up, not the user's.
@@ -650,7 +648,7 @@ public sealed class HostedTab : INotifyPropertyChanged
     /// <summary>
     /// Track whether Claude turned on bracketed paste (DECSET 2004), the way a terminal
     /// does, so pasted text can be wrapped and its line breaks do not send the message, and
-    /// notice Claude asking whether to trust the folder. Runs on the pseudo-console read thread.
+    /// notice the agent asking whether to trust the folder. Runs on the pseudo-console read thread.
     /// </summary>
     private void WatchOutput(ref Span<char> str)
     {
@@ -660,11 +658,10 @@ public sealed class HostedTab : INotifyPropertyChanged
         if (on >= 0 || off >= 0) _bracketedPaste = on > off;
         _tail = s.Length > 16 ? s[^16..] : s;
 
-        if (Agent == AgentKind.Codex && CodexTerminalState.Read(_codexCarry + str.ToString(), out _codexCarry) is { } status)
-            _codexStatus = status.Length == 0 ? null : status;
+        if (Agent == AgentKind.Codex) _codexState.Read(str.ToString());
 
-        // The question comes before Claude registers its session, and only then.
-        if (Agent == AgentKind.Claude && Session is null && !_trustQuestion)
+        // The question comes before the agent's prompt, and only then. Codex announces its own.
+        if (!_trustQuestion && (Agent == AgentKind.Claude && Session is null || Agent == AgentKind.Antigravity && !AgentReady))
         {
             var text = _screenTail + Visible(str.ToString());
             if (TrustQuestion.IsMatch(text)) _trustQuestion = true;
@@ -710,20 +707,27 @@ public sealed class HostedTab : INotifyPropertyChanged
         return true;
     }
 
-    private static readonly Regex TrustQuestion = new(@"trust\s+this\s+folder", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex TrustQuestion = new(@"trust\s+(?:this\s+folder|the\s+contents\s+of\s+this)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex CursorForward = new(@"\x1b\[\d*C", RegexOptions.Compiled);
     private static readonly Regex Escape = new(@"\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-Z\\-_])", RegexOptions.Compiled);
 
     /// <summary>Terminal output as the text it shows: the pseudo-console writes some spaces as cursor moves.</summary>
     private static string Visible(string output) => Escape.Replace(CursorForward.Replace(output, " "), "");
 
-    /// <summary>True once, when Claude has just asked whether to trust the folder.</summary>
+    /// <summary>True once, when the agent has just asked whether to trust the folder.</summary>
     public bool TakeTrustQuestion()
     {
         if (!_trustQuestion || _trustQuestionTaken) return false;
         _trustQuestionTaken = true;
-        return true;
+        return AsksTrust;
     }
+
+    /// <summary>
+    /// The agent's question whether to trust the folder is on the screen. Claude registers its
+    /// session once it is answered. In a folder Antigravity trusts it is no question, but an
+    /// earlier conversation that talks of one.
+    /// </summary>
+    private bool AsksTrust => _trustQuestionTaken && (Agent == AgentKind.Claude ? Session is null : !AgentReady);
 
     /// <summary>Paste text the way Windows Terminal does. The control itself would send Ctrl+V as a keystroke.</summary>
     /// <returns>False when the session can't take it yet, so the key goes on to the terminal as it is.</returns>
@@ -1200,7 +1204,7 @@ public sealed class HostedTab : INotifyPropertyChanged
     }
 
     /// <summary>This tab as the agent monitor sees it.</summary>
-    public AgentTabRef AgentRef() => new(Id, Agent, Cwd, CurrentPid, _startedAt, ResumeId, _codexStatus);
+    public AgentTabRef AgentRef() => new(Id, Agent, Cwd, CurrentPid, _startedAt, ResumeId, _codexState.Status);
 
     // ------------------------------------------------------------ place in the tree
 
@@ -1287,7 +1291,7 @@ public sealed class HostedTab : INotifyPropertyChanged
 
     public bool IsRunning => State == TabState.Running;
     public bool IsBusy => IsRunning && Session?.IsBusy == true;
-    public bool IsWaiting => IsRunning && Session?.StatusText == "waiting";
+    public bool IsWaiting => IsRunning && (Session?.StatusText == "waiting" || AsksTrust);
     public bool IsEnded => State is TabState.Ended or TabState.Failed;
 
     // ------------------------------------------------------ work still going on for the session
@@ -1380,6 +1384,7 @@ public sealed class HostedTab : INotifyPropertyChanged
         TabState.Starting => "starting…",
         TabState.Ended or TabState.Failed => StateNote ?? "ended",
         _ when IsBackground => "your turn, work still running",
+        _ when AsksTrust => "waiting",
         _ => Session?.StatusText switch
         {
             null => "running",

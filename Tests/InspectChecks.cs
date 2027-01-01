@@ -82,6 +82,12 @@ internal static class InspectChecks
         Check(output.Counted == 40_000 + SessionInspection.ImageChars && !output.Text.Contains("AAAA"), "Codex: an image counts once and output is cut where Codex cuts it");
         Check(s.ToolCalls() is [("exec", 1, > 50_000), ("whoami", 1, 0)], "Codex: a result goes with its own call, not the latest");
         Check(s.Entries.Any(e => e.Kind == EntryKind.Added && e.Name == "environment_context") && s.Entries.Any(e => e is { Kind: EntryKind.Added, Name: "developer instructions" }), "Codex: what it adds to the conversation is told apart");
+        var pasted = Lines(AgentKind.Codex,
+            """{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for C:\\app\n\n<INSTRUCTIONS>\nbe brief\n</INSTRUCTIONS>"},{"type":"input_text","text":"<environment_context>cwd</environment_context>"}]}}""",
+            $$$"""{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<image name=[Image #1] path=\"C:\\pics\\a.png\">"},{"type":"input_image","image_url":"{{{image}}}"},{"type":"input_text","text":"</image>"},{"type":"input_text","text":"<b>What</b> is this?"}]}}""");
+        Check(pasted.Entries.Select(e => (e.Kind, e.Name)).SequenceEqual([(EntryKind.Added, "AGENTS.md"), (EntryKind.Added, "environment_context"), (EntryKind.User, null)])
+            && pasted.Entries[2].Text == "[image: C:\\pics\\a.png]\n<b>What</b> is this?" && pasted.Entries[2].Counted > SessionInspection.ImageChars,
+            "Codex: a message with a picture is the user's, and project instructions aren't");
         var kept = s.Entries.Skip(s.InContextFrom).ToList();
         Check(s.Compactions == 1 && kept.Count == 2 && kept[1].Text == "Summary so far", "Codex: after a compaction, the context is what replaced it");
     }

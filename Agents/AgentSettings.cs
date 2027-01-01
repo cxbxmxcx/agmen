@@ -54,10 +54,17 @@ public static class AgentSettings
     /// </summary>
     public static bool IsValidModel(string? model) => model is not null && ModelName.IsMatch(model);
 
-    /// <summary>The reasoning efforts each agent takes, lowest first. Codex's ultra suits only some of its models.</summary>
-    public static IReadOnlyList<string> Efforts(AgentKind agent) => agent == AgentKind.Codex
-        ? new[] { "low", "medium", "high", "xhigh", "max", "ultra" }
-        : new[] { "low", "medium", "high", "xhigh", "max" };
+    /// <summary>
+    /// The reasoning efforts an agent takes, lowest first. Not every Codex model takes every one:
+    /// given a model from the catalog Codex keeps, these are that model's own.
+    /// </summary>
+    public static IReadOnlyList<string> Efforts(AgentKind agent, string? model = null) => agent switch
+    {
+        AgentKind.Codex => model is not null && CodexCatalog().FirstOrDefault(m => m.Name == model).Efforts is { Count: > 0 } own ? own
+            : new[] { "low", "medium", "high", "xhigh", "max", "ultra", "persistent" },
+        AgentKind.Antigravity => new[] { "none", "low", "medium", "high", "xhigh", "max" },
+        _ => new[] { "low", "medium", "high", "xhigh", "max" },
+    };
 
     public static IReadOnlyList<PermissionMode> PermissionModes(AgentKind agent) => agent switch
     {
@@ -67,6 +74,7 @@ public static class AgentSettings
             new("acceptEdits", "Accept file edits, ask for the rest"),
             new("auto", "Approve what Claude judges safe"),
             new("plan", "Plan only, no changes"),
+            new("dontAsk", "Never ask, and refuse what you haven't allowed"),
             new("bypassPermissions", "Never ask"),
         },
         AgentKind.Codex => new PermissionMode[]
@@ -96,24 +104,34 @@ public static class AgentSettings
             return agent switch
             {
                 AgentKind.Claude => new[] { "fable", "opus", "sonnet", "haiku" },
-                AgentKind.Codex => CodexModels(),
+                AgentKind.Codex => CodexCatalog().Where(m => m.Listed).Select(m => m.Name).ToList(),
                 _ => _antigravityModels ?? Array.Empty<string>(),
             };
         }
         catch (Exception) { return Array.Empty<string>(); }
     }
 
-    /// <summary>The models Codex lists, from the catalog it caches in models_cache.json.</summary>
-    private static IReadOnlyList<string> CodexModels()
+    /// <summary>The models in the catalog Codex caches in models_cache.json, and the efforts each takes. Empty when it can't be read.</summary>
+    private static IReadOnlyList<(string Name, bool Listed, IReadOnlyList<string> Efforts)> CodexCatalog()
     {
         var file = Path.Combine(AgentProfiles.CodexHome, "models_cache.json");
-        if (!File.Exists(file)) return Array.Empty<string>();
-        using var doc = JsonDocument.Parse(File.ReadAllText(file));
-        if (!doc.RootElement.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array) return Array.Empty<string>();
-        return models.EnumerateArray()
-            .Where(m => m.TryGetProperty("visibility", out var v) && v.ValueKind == JsonValueKind.String && v.GetString() == "list")
-            .Select(m => m.TryGetProperty("slug", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null)
-            .OfType<string>().ToList();
+        try
+        {
+            if (!File.Exists(file)) return [];
+            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            if (!doc.RootElement.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array) return [];
+            return models.EnumerateArray().Where(m => Str(m, "slug") is not null)
+                .Select(m => (Str(m, "slug")!, Str(m, "visibility") == "list", EffortsOf(m))).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return []; }
+
+        static IReadOnlyList<string> EffortsOf(JsonElement model) =>
+            model.TryGetProperty("supported_reasoning_levels", out var levels) && levels.ValueKind == JsonValueKind.Array
+                ? levels.EnumerateArray().Select(l => Str(l, "effort")).OfType<string>().Where(e => e.Length <= 20 && e.All(char.IsAsciiLetterLower)).ToList()
+                : [];
+
+        static string? Str(JsonElement item, string key) =>
+            item.ValueKind == JsonValueKind.Object && item.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     }
 
     /// <summary>Ask agy for its models, once per run of Agmen. It fetches them, so this takes a few seconds.</summary>
@@ -147,7 +165,7 @@ public static class AgentSettings
     /// </summary>
     public static AgentLaunch Checked(AgentKind agent, AgentLaunch launch) => new(
         IsValidModel(launch.Model) ? launch.Model : null,
-        launch.Effort is { } effort && Efforts(agent).Contains(effort) ? effort : null,
+        launch.Effort is { } effort && Efforts(agent, launch.Model).Contains(effort) ? effort : null,
         launch.Permissions is { } mode && PermissionModes(agent).Any(m => m.Id == mode) ? mode : null);
 
     public static IEnumerable<string> ClaudeArgs(AgentLaunch launch)

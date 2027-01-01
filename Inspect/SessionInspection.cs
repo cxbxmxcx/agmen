@@ -281,8 +281,6 @@ public sealed class SessionInspection
 
     // ---- Codex
 
-    private static readonly Regex CodexTag = new(@"^\s*<([a-z_ ]+)[\s>]", RegexOptions.Compiled);
-
     private void Codex(JsonElement r)
     {
         var at = Time(Str(r, "timestamp"));
@@ -348,9 +346,11 @@ public sealed class SessionInspection
                 }
                 else if (role == "user")
                 {
-                    var tag = CodexTag.Match(text);
-                    if (tag.Success) Add(EntryKind.Added, at, tag.Groups[1].Value, text);
-                    else Add(EntryKind.User, at, null, text);
+                    int pictures = 0;
+                    foreach (var piece in CodexMessage.Split(p))
+                        if (piece.Added is { } name) Add(EntryKind.Added, at, name, piece.Text);
+                        else if (piece.Image) pictures++;
+                    if (CodexMessage.UserText(p) is { Length: > 0 } words) Add(EntryKind.User, at, null, words, pictures);
                 }
                 return;
             case "reasoning":

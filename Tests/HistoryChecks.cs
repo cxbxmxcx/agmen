@@ -60,6 +60,9 @@ internal static class HistoryChecks
                 {"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"codex reply"}]}}
                 {"type":"response_item","payload":
                 """);
+            var digest = AgentTranscripts.Read(AgentKind.Codex, native, 20);
+            Expect(digest.Where(m => m.Role == "user").Select(m => m.Text).SequenceEqual(["<real-xml/>\n[image]", "actual question"]) && digest[^1].Text == "codex reply"
+                && digest.All(m => !m.Text.Contains("PRIVATE")), "a user message that starts with a tag, or has a picture, was left out of read_session");
             var second = ConversationHistory.Capture(first, AgentKind.Codex, native);
             var codex = All(second);
             Expect(codex.StartsWith(original, StringComparison.Ordinal), "ancestral history lost on a second capture");

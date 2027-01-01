@@ -60,6 +60,7 @@ public partial class AgentSettingsWindow : Window
             _ => "Pick one, or type any model it accepts.",
         };
         var modelNote = Note(hint);
+        var effort = new ComboBox();
         void ModelChanged()
         {
             var text = model.Text.Trim();
@@ -73,17 +74,26 @@ public partial class AgentSettingsWindow : Window
             }
             modelNote.Text = hint;
             modelNote.Foreground = (Brush)FindResource("TextSecondary");
+            ListEfforts(AgentSettings.For(agent).Effort);
         }
         model.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => ModelChanged()));
         model.SelectionChanged += (_, _) => Dispatcher.BeginInvoke(ModelChanged);
         if (agent == AgentKind.Antigravity) _antigravityModels = model;
 
-        var effort = new ComboBox();
-        effort.Items.Add(OwnSetting);
-        foreach (var level in AgentSettings.Efforts(agent)) effort.Items.Add(level);
-        effort.SelectedItem = launch.Effort is { } current && effort.Items.Contains(current) ? current : OwnSetting;
+        ListEfforts(launch.Effort);
         effort.SelectionChanged += (_, _) =>
-            Save(agent, launch => launch with { Effort = effort.SelectedItem is string level && level != OwnSetting ? level : null });
+        {
+            if (effort.SelectedItem is string level) Save(agent, launch => launch with { Effort = level != OwnSetting ? level : null });
+        };
+        // Only the efforts the chosen model takes. One it doesn't take goes back to the agent's own setting.
+        void ListEfforts(string? chosen)
+        {
+            var levels = AgentSettings.Efforts(agent, AgentSettings.For(agent).Model).Prepend(OwnSetting).ToList();
+            if (effort.Items.Cast<string>().SequenceEqual(levels)) return;
+            effort.Items.Clear();
+            foreach (var level in levels) effort.Items.Add(level);
+            effort.SelectedItem = chosen is not null && levels.Contains(chosen) ? chosen : OwnSetting;
+        }
 
         var modes = AgentSettings.PermissionModes(agent);
         var permissions = new ComboBox();
@@ -95,7 +105,8 @@ public partial class AgentSettingsWindow : Window
             Save(agent, launch => launch with { Permissions = permissions.SelectedIndex > 0 ? modes[permissions.SelectedIndex - 1].Id : null });
 
         AddRow(rows, "Model", model, modelNote);
-        AddRow(rows, "Effort", effort, agent == AgentKind.Codex ? Note("ultra suits only some Codex models.") : null);
+        AddRow(rows, "Effort", effort, agent == AgentKind.Codex
+            ? Note("Some Codex models take only some of these. With one set here, Codex 0.179 and later starts each session with a notice about it.") : null);
         AddRow(rows, "Permissions", permissions, null);
 
         var title = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };

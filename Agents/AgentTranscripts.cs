@@ -44,10 +44,9 @@ public static class AgentTranscripts
     {
         if (Str(r, "type") != "response_item" || !r.TryGetProperty("payload", out var p) || Str(p, "type") != "message") return;
         var role = Str(p, "role");
-        if (role is not ("user" or "assistant")) return;
-        var text = TextOf(p);
-        // Codex adds its own context to the conversation as tagged user messages; they aren't the user's.
-        if (string.IsNullOrWhiteSpace(text) || (role == "user" && text.TrimStart().StartsWith('<'))) return;
+        if (role is not ("user" or "assistant") || Str(p, "channel") == "analysis") return;
+        var text = role == "user" ? CodexMessage.UserText(p) : TextOf(p);
+        if (string.IsNullOrWhiteSpace(text)) return;
         messages.Add(new TranscriptDigest.Message(role == "user" ? "user" : label, Time(Str(r, "timestamp")), text.Trim()));
     }
 

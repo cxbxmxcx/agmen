@@ -1,5 +1,8 @@
+using System.Diagnostics;
+using System.IO;
 using System.Text.Json.Nodes;
 using Agmen.Agents;
+using Agmen.Services;
 
 namespace Agmen.Tests;
 
@@ -48,6 +51,8 @@ internal static class AntigravityHookChecks
         Expect("busy", "in a conversation the user switched to");
         if (monitor.StateOf(tab.Id)?.SessionId != next) throw new Exception("An Antigravity tab didn't follow a conversation the user switched to.");
 
+        HookPath();
+
         void Hook(string evt, string conversation, bool? fullyIdle = null)
         {
             var payload = new JsonObject { ["conversationId"] = conversation, ["hookEventName"] = evt };
@@ -59,6 +64,24 @@ internal static class AntigravityHookChecks
         {
             var seen = monitor.Poll([tab], tab.StartedAt)[tab.Id].Status;
             if (seen != status) throw new Exception($"An Antigravity tab showed {seen} {when}, not {status}.");
+        }
+    }
+
+    /// <summary>A hook runs from whatever folder Agmen is in: Antigravity hands its command to cmd as one quoted argument.</summary>
+    private static void HookPath()
+    {
+        const string plain = @"C:\Programs\Agmen\Agmen.exe";
+        if (ToolServer.Unquoted(plain) != plain) throw new Exception("An ordinary path to Agmen changed in Antigravity's hooks.");
+        var folder = Directory.CreateDirectory(Path.Combine(AppPaths.DataDir, "hook path", "a & b (c); d=1,2 it's ^")).FullName;
+        var exe = Path.Combine(folder, "probe.exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), exe);
+        foreach (var shorten in new[] { true, false })
+        {
+            var start = new ProcessStartInfo("cmd.exe") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            start.ArgumentList.Add("/c");
+            start.ArgumentList.Add(ToolServer.Unquoted(exe, shorten) + " /c echo it ran");
+            using var process = Process.Start(start)!;
+            if (!process.StandardOutput.ReadToEnd().Contains("it ran")) throw new Exception($"cmd can't run a hook from {folder}: {process.StandardError.ReadToEnd()}");
         }
     }
 }
