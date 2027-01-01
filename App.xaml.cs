@@ -9,7 +9,6 @@ using Agmen.Services;
 using WinForms = System.Windows.Forms;
 using Application = System.Windows.Application;
 using Color = System.Drawing.Color;
-using MessageBox = System.Windows.MessageBox;
 
 namespace Agmen;
 
@@ -204,15 +203,10 @@ public partial class App : Application
         if (_workspace is { } ws)
         {
             int busy = ws.Tabs.Count(t => t.IsBusy);
-            if (busy > 0)
-            {
-                var answer = MessageBox.Show(
-                    $"{busy} session{(busy == 1 ? " is" : "s are")} still working.\n\n" +
-                    "Exiting Agmen stops every session in its tabs. They resume automatically " +
-                    "next time, but work in progress is interrupted.",
-                    "Exit Agmen", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-                if (answer != MessageBoxResult.OK) return;
-            }
+            if (busy > 0 && !Ask.Confirm(ws,
+                    $"{busy} session{(busy == 1 ? " is" : "s are")} still working.\n\n"
+                    + "Exiting Agmen stops every session in its tabs. They resume automatically "
+                    + "next time, but work in progress is interrupted.", "Exit Agmen")) return;
             ws.ShutdownTabs();
         }
         if (_tray is not null) _tray.Visible = false;

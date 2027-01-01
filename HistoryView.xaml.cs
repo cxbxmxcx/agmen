@@ -12,7 +12,6 @@ using Brush = System.Windows.Media.Brush;
 using Button = System.Windows.Controls.Button;
 using Color = System.Windows.Media.Color;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
-using MessageBox = System.Windows.MessageBox;
 using UserControl = System.Windows.Controls.UserControl;
 
 namespace Agmen;
@@ -258,9 +257,9 @@ public partial class HistoryView : UserControl
 
     private void Forget(string title, List<HistoryEntry> subtree)
     {
-        if (subtree.Count > 1 && MessageBox.Show(Window.GetWindow(this)!,
+        if (subtree.Count > 1 && !Ask.Confirm(Window.GetWindow(this),
                 $"Forget {title} and the {subtree.Count - 1} under it?\n\nThey leave Agmen's history. The agents keep the conversations.",
-                "Forget sessions", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+                "Forget sessions")) return;
         SessionHistory.Forget(subtree);
     }
 

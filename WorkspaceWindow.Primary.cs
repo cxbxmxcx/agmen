@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows.Controls.Primitives;
 using Agmen.Agents;
 using Agmen.Hosting;
@@ -195,10 +196,10 @@ public partial class WorkspaceWindow
 
     /// <summary>
     /// Queue an "[Agmen]" note for the session that sent the message: the child finished the
-    /// turn it started, with the start of its reply when the agent reports one, or the child
-    /// ended. A child that already reported back with message_parent needs no extra note.
+    /// turn it started, with the start of its reply, or the child ended. A child that already
+    /// reported back with message_parent needs no extra note.
     /// </summary>
-    private void ReportFinishedTurn(HostedTab tab, OutboxMessage sent, string outcome)
+    private async void ReportFinishedTurn(HostedTab tab, OutboxMessage sent, string outcome)
     {
         // The workflow watches the turns it starts itself.
         if (sent.Text.StartsWith(Flows.FlowBrief.Tag, StringComparison.Ordinal)) return;
@@ -210,23 +211,37 @@ public partial class WorkspaceWindow
             return;
         }
         var name = tab.Session?.Info.Name is { Length: > 0 } n ? n : tab.Title;
-        var said = Orchestrator.WithoutPrefix(sent.Text).Replace('\n', ' ');
-        if (said.Length > 70) said = said[..67] + "...";
-        var state = Agents.StateOf(tab.Id);
-        var reply = state?.StartedAt == tab.StartedAt && state.Agent == tab.Agent && state.LastReply is { Length: > 0 } r
-            ? TranscriptDigest.Clip(r.Replace('\n', ' '), 400, keepEnd: false) : null;
-        var text = outcome == "ended"
-            ? $"[Agmen] {name} ended while working on your message (\"{said}\")."
-            : $"[Agmen] {name} finished the turn your message started (\"{said}\")."
-              + (reply is null ? " read_child shows its reply." : $" It replied: \"{reply}\" read_child shows more.");
+        var stillParent = Orchestrator.WatchParentRelationship(_tabs, to, tab);
+        var reply = outcome == "ended" ? null : await ReplyOf(tab);
+        if (!stillParent() || to.IsEnded) return;
         to.Enqueue(new OutboxMessage
         {
-            Text = text,
+            Text = Orchestrator.TurnNote(name, sent.Text, outcome, reply),
             Origin = "agmen",
             Key = "report:" + tab.Id,
-            CanDeliver = Agmen.Orchestration.Orchestrator.WatchParentRelationship(_tabs, to, tab),
+            CanDeliver = stillParent,
             MinIdle = TimeSpan.FromSeconds(5),
         });
         Log.Write($"tree: told {to.Title} that {name} {(outcome == "ended" ? "ended" : "finished a turn")}");
+    }
+
+    /// <summary>What a session said at the end of the turn it just finished: as its agent reported it, or from its records.</summary>
+    private async Task<string?> ReplyOf(HostedTab tab)
+    {
+        var state = Agents.StateOf(tab.Id);
+        if (state?.StartedAt == tab.StartedAt && state.Agent == tab.Agent && state.LastReply is { Length: > 0 } reported) return reported;
+        if (InspectTranscript(tab) is not { } path) return null;
+        var agent = tab.Agent;
+        for (int i = 0; ; i++)
+        {
+            try
+            {
+                if (await Task.Run(() => AgentTranscripts.LastReply(agent, path)) is { } reply) return reply;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* being written */ }
+            // The agent's status can change a moment before it has written its last words.
+            if (i == 2) return null;
+            await Task.Delay(700);
+        }
     }
 }

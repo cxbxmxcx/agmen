@@ -13,7 +13,6 @@ namespace Agmen.Agents;
 /// </summary>
 public static class AgentTranscripts
 {
-    private const int TailBytes = 4 * 1024 * 1024;
     private static readonly Regex UserRequest = new(@"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", RegexOptions.Singleline | RegexOptions.Compiled);
 
     /// <summary>The latest prompts and replies, oldest first.</summary>
@@ -21,7 +20,7 @@ public static class AgentTranscripts
     {
         var messages = new List<TranscriptDigest.Message>();
         var label = AgentProfiles.ShortName(agent).ToLowerInvariant();
-        foreach (var line in TailLines(path))
+        foreach (var line in TranscriptDigest.TailLines(path))
         {
             JsonDocument doc;
             try { doc = JsonDocument.Parse(line); }
@@ -38,6 +37,38 @@ public static class AgentTranscripts
             }
         }
         return messages.TakeLast(Math.Clamp(maxMessages, 1, 20)).ToList();
+    }
+
+    /// <summary>
+    /// The reply that ended a session's latest turn, or null when its records don't end with one:
+    /// it isn't written yet, the user stopped the turn, or another has begun.
+    /// </summary>
+    public static string? LastReply(AgentKind agent, string path)
+    {
+        if (agent != AgentKind.Claude) return Read(agent, path, 1) is [{ Role: not "user" } last] ? last.Text : null;
+        string? reply = null, id = null;
+        foreach (var line in TranscriptDigest.TailLines(path))
+        {
+            JsonDocument doc;
+            try { doc = JsonDocument.Parse(line); }
+            catch (JsonException) { continue; }
+            using (doc)
+            {
+                var r = doc.RootElement;
+                if (r.ValueKind != JsonValueKind.Object || Str(r, "type") is not ("user" or "assistant") || Is(r, "isSidechain") || Is(r, "isMeta")) continue;
+                // A prompt, a tool's result, a stopped turn or a tool call: what was said before it wasn't the end.
+                if (Str(r, "type") == "user" || !r.TryGetProperty("message", out var message) || Str(message, "stop_reason") == "tool_use") reply = null;
+                else if (TextOf(message) is { Length: > 0 } text)
+                {
+                    // One message can take several records, a block in each.
+                    reply = reply is not null && Str(message, "id") == id ? reply + "\n" + text : text;
+                    id = Str(message, "id");
+                }
+            }
+        }
+        return reply;
+
+        static bool Is(JsonElement r, string name) => r.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
     }
 
     private static void ReadCodex(JsonElement r, List<TranscriptDigest.Message> messages, string label)
@@ -78,32 +109,6 @@ public static class AgentTranscripts
         foreach (var part in c.EnumerateArray())
             if (Str(part, "text") is { Length: > 0 } text) sb.Append(text).Append('\n');
         return sb.Length == 0 ? null : sb.ToString().TrimEnd();
-    }
-
-    private static IEnumerable<string> TailLines(string path)
-    {
-        string text;
-        using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        {
-            long start = Math.Max(0, fs.Length - TailBytes);
-            fs.Seek(start, SeekOrigin.Begin);
-            var buf = new byte[fs.Length - start];
-            int read = 0;
-            while (read < buf.Length)
-            {
-                int n = fs.Read(buf, read, buf.Length - read);
-                if (n == 0) break;
-                read += n;
-            }
-            text = Encoding.UTF8.GetString(buf, 0, read);
-            if (start > 0)
-            {
-                int nl = text.IndexOf('\n');
-                text = nl >= 0 ? text[(nl + 1)..] : "";
-            }
-        }
-        foreach (var line in text.Split('\n'))
-            if (line.Length > 1) yield return line;
     }
 
     private static DateTimeOffset? Time(string? iso) => DateTimeOffset.TryParse(iso, out var at) ? at : null;

@@ -116,7 +116,7 @@
                     ToolTip="Create a workspace or open a saved workspace in its own window"/>
             <!-- A newer Agmen, downloaded and verified: one click installs it and brings every workspace back -->
             <Button x:Name="UpdateButton" DockPanel.Dock="Top" Margin="8,0,8,8" Visibility="Collapsed"
-                    Style="{StaticResource ToolButton}" Background="#FF453B66" Click="OnUpdateClick"
+                    Style="{StaticResource ToolButton}" Background="{StaticResource AccentDark}" Click="OnUpdateClick"
                     ToolTip="Every Agmen workspace closes, the update installs, and they open again with their sessions"/>
             <!-- The History tab: selected, it shows the closed sessions in place of a terminal -->
             <Button x:Name="HistoryTab" DockPanel.Dock="Top" Margin="8,2,8,8" Cursor="Hand" Click="OnHistoryTabClick"
@@ -479,9 +479,13 @@
                                Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center"/>
                     <TextBlock Margin="0,8,0,0" FontSize="12.5" Foreground="{StaticResource TextSecondary}"
                                HorizontalAlignment="Center" TextAlignment="Center"
-                               Text="Start one with + New session, or reopen earlier ones from History (Ctrl+Shift+H)."/>
-                    <Button Content="Open History" Style="{StaticResource ToolButton}" HorizontalAlignment="Center"
-                            Margin="0,14,0,0" Click="OnEmptyHistoryClick"/>
+                               Text="Start an agent in a project folder, or reopen an earlier conversation."/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
+                        <Button Content="+  New session  ▾" Style="{StaticResource ToolButton}" Background="{StaticResource AccentDark}"
+                                ToolTip="Ctrl+Shift+T" Click="OnNewClick"/>
+                        <Button Content="Open History" Style="{StaticResource ToolButton}" Margin="8,0,0,0"
+                                ToolTip="Ctrl+Shift+H" Click="OnEmptyHistoryClick"/>
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </DockPanel>

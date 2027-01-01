@@ -40,9 +40,11 @@ public static class AgentGuide
         "Messages from your children arrive as \"[From your child, <name>]\", and Agmen's own notes as \"[Agmen]\". " +
         "Messages without such a label come from the user.";
 
+    internal const string ChildFooterStart = "[Agmen] You are ";
+
     /// <summary>Appended to a child's first message, so even an agent without preloaded instructions knows how to report back.</summary>
     public static string ChildFooter(string child, string parent) =>
-        $"[Agmen] You are {child}, a child session of {parent} in Agmen. When you finish this task, or if you are blocked, " +
+        $"{ChildFooterStart}{child}, a child session of {parent} in Agmen. When you finish this task, or if you are blocked, " +
         $"tell {parent} with the agmen tool message_parent. Messages without a \"[From …]\" label come from the user: answer those here.";
 
     /// <summary>The name of the agent Connect installs for Antigravity.</summary>

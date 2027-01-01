@@ -16,7 +16,6 @@ using Agmen.Services;
 using Clipboard = System.Windows.Clipboard;
 using ContextMenu = System.Windows.Controls.ContextMenu;
 using MenuItem = System.Windows.Controls.MenuItem;
-using MessageBox = System.Windows.MessageBox;
 
 namespace Agmen;
 
@@ -1265,13 +1264,7 @@ public partial class WorkspaceWindow : Window
         catch (Exception) { /* clipboard busy */ }
     }
 
-    private bool Confirm(string text, string caption)
-    {
-        var result = IsVisible
-            ? MessageBox.Show(this, text, caption, MessageBoxButton.OKCancel, MessageBoxImage.Question)
-            : MessageBox.Show(text, caption, MessageBoxButton.OKCancel, MessageBoxImage.Question);
-        return result == MessageBoxResult.OK;
-    }
+    private bool Confirm(string text, string caption) => Ask.Confirm(this, text, caption);
 
     // ----------------------------------------------------------- persistence and shutdown
 

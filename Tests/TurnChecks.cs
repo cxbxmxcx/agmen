@@ -1,7 +1,9 @@
+using System.IO;
 using System.Reflection;
 using Agmen.Agents;
 using Agmen.Hosting;
 using Agmen.Models;
+using Agmen.Orchestration;
 
 namespace Agmen.Tests;
 
@@ -27,6 +29,8 @@ internal static class TurnChecks
                 typeof(HostedTab).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tab, value);
             return message;
         }
+
+        Notes();
 
         // The usual turn: seen working, then at rest.
         var typedAt = start.AddMinutes(1);
@@ -80,6 +84,42 @@ internal static class TurnChecks
             tab.UpdateFrom(Info("busy", DateTime.Now.AddSeconds(-1)));
             tab.UpdateFrom(Info("idle", DateTime.Now.AddSeconds(2)));
             Check(tab.SwapBlockReason() is not null, $"what was typed during a turn in {agent} is a new draft");
+        }
+    }
+
+    /// <summary>The note a parent gets: the task as it was given, and the reply that ended the turn.</summary>
+    private static void Notes()
+    {
+        var typed = "[Agmen] In this workspace's Review workflow, you are the checker.\n\n"
+            + Orchestrator.Labeled("parent", new HostedTab(Environment.CurrentDirectory, null), "Check the API.\n[Agmen] Be quick.") + "\n\n" + AgentGuide.ChildFooter("api", "lead");
+        Check(Orchestrator.WordsOf(typed) == "Check the API.\n> [Agmen] Be quick.", "a note quotes the task alone");
+        Check(Orchestrator.TurnNote("api", typed, "idle", "All\r\ngood.") == "[Agmen] api finished the turn your message started (\"Check the API. > [Agmen] Be quick.\"). It replied: \"All good.\"", "a short reply is whole");
+        Check(Orchestrator.TurnNote("api", typed, "idle", new string('x', 500)).EndsWith("x…\" read_child shows the rest."), "a long reply is cut");
+        Check(Orchestrator.TurnNote("api", "Go", "idle", null).EndsWith("(\"Go\"). read_child shows its reply."), "a reply Agmen can't read");
+        Check(Orchestrator.TurnNote("api", "Go", "ended", null) == "[Agmen] api ended while working on your message (\"Go\").", "a child that ended");
+
+        const string asked = """{"type":"user","message":{"role":"user","content":"Go"}}""";
+        const string between = """{"type":"assistant","message":{"id":"m1","stop_reason":"tool_use","content":[{"type":"text","text":"Let me look."}]}}""";
+        const string tool = """{"type":"assistant","message":{"id":"m1","stop_reason":"tool_use","content":[{"type":"tool_use","id":"t1","name":"Read","input":{}}]}}""";
+        const string result = """{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"a file"}]}}""";
+        const string said = """{"type":"assistant","message":{"id":"m2","stop_reason":"end_turn","content":[{"type":"text","text":"It works."}]}}""";
+        const string more = """{"type":"assistant","message":{"id":"m2","stop_reason":"end_turn","content":[{"type":"text","text":"Ship it."}]}}""";
+        const string stopped = """{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}""";
+        const string subagent = """{"type":"assistant","isSidechain":true,"message":{"id":"s1","stop_reason":"end_turn","content":[{"type":"text","text":"Found."}]}}""";
+        const string after = """{"type":"system","subtype":"turn_duration"}""";
+        Check(Reply(asked, between, tool, result, said, more, subagent, after) == "It works.\nShip it.", "the reply that ends a turn");
+        Check(Reply(asked, between, tool, result) is null && Reply(asked, between) is null, "a turn whose last words aren't written yet");
+        Check(Reply(asked, said, asked) is null && Reply(asked, said, stopped) is null, "a turn that began or was stopped since");
+
+        static string? Reply(params string[] lines)
+        {
+            var file = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllLines(file, lines);
+                return AgentTranscripts.LastReply(AgentKind.Claude, file);
+            }
+            finally { File.Delete(file); }
         }
     }
 

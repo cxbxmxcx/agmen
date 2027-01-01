@@ -4,7 +4,6 @@ using Agmen.Agents;
 using Agmen.Services;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
-using MessageBox = System.Windows.MessageBox;
 using State = Agmen.Agents.AgentConnect.State;
 
 namespace Agmen;
@@ -57,8 +56,7 @@ public partial class ConnectWindow : Window
         try { change(); }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Agmen couldn't change {agent}'s config, so it left the file as it was.\n\n{ex.Message}",
-                "Connect agents", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Ask.Tell(this, $"Agmen couldn't change {agent}'s config, so it left the file as it was.\n\n{ex.Message}", "Connect agents");
         }
         ShowState();
     }

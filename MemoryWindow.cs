@@ -7,7 +7,6 @@ using Brush = System.Windows.Media.Brush;
 using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
 using FontFamily = System.Windows.Media.FontFamily;
-using MessageBox = System.Windows.MessageBox;
 using Orientation = System.Windows.Controls.Orientation;
 using TextBox = System.Windows.Controls.TextBox;
 
@@ -151,8 +150,8 @@ internal sealed class MemoryWindow : Window
     {
         if (_ws.TabById(_tab) is not { } tab || _lessons.Text.Trim().Length == 0) return;
         var file = Path.Combine(tab.Cwd, WorkingMemory.InstructionsFile(tab.Agent));
-        if (MessageBox.Show(this, $"Add these lessons to {file}, under a heading of their own?\n\nAgents read that file at the start of every session in this folder.",
-                "Add the lessons", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (!Ask.Confirm(this, $"Add these lessons to {file}, under a heading of their own?\n\nAgents read that file at the start of every session in this folder.",
+                "Add the lessons")) return;
         try
         {
             Save();

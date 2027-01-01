@@ -25,7 +25,7 @@ public sealed partial class Orchestrator
     private const int StartsPerHour = 12;
     private const int MaxQueued = 10;
 
-    private static readonly Regex MessagePrefix = new(@"^\[From your (parent|child|sibling), [^\]]*\]\s*", RegexOptions.Compiled);
+    private static readonly Regex MessagePrefix = new(@"^\[From your (parent|child|sibling), [^\]]*\]\s*", RegexOptions.Multiline | RegexOptions.Compiled);
 
     // The start of a line that reads like one of Agmen's labels, with any spaces or invisible characters before it.
     private static readonly Regex LabelLine = new(@"^(?=[\t\p{Zs}\p{Cf}]*\[(?:From your |Agmen))", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -557,8 +557,30 @@ public sealed partial class Orchestrator
         return $"[From your {relation}, {name}] " + LabelLine.Replace(message.ReplaceLineEndings("\n"), "> ");
     }
 
-    /// <summary>A typed message without its "[From your …]" label, for notes that quote it.</summary>
-    public static string WithoutPrefix(string text) => MessagePrefix.Replace(text, "");
+    /// <summary>What the sender of a typed message wrote, without its "[From your …]" label and what Agmen adds around a first task.</summary>
+    internal static string WordsOf(string text)
+    {
+        if (MessagePrefix.Match(text) is { Success: true } label) text = text[(label.Index + label.Length)..];
+        int footer = text.LastIndexOf("\n\n" + AgentGuide.ChildFooterStart, StringComparison.Ordinal);
+        return footer < 0 ? text : text[..footer];
+    }
+
+    /// <summary>
+    /// The "[Agmen]" note to a session whose message started a turn that is over, with the start
+    /// of the reply when there is one. An outcome of "ended" is a child whose agent stopped.
+    /// </summary>
+    internal static string TurnNote(string child, string message, string outcome, string? reply)
+    {
+        var said = TranscriptDigest.Clip(OneLine(WordsOf(message)), 70, keepEnd: false);
+        if (outcome == "ended") return $"[Agmen] {child} ended while working on your message (\"{said}\").";
+        var note = $"[Agmen] {child} finished the turn your message started (\"{said}\").";
+        if (string.IsNullOrWhiteSpace(reply)) return note + " read_child shows its reply.";
+        var whole = OneLine(reply);
+        var start = TranscriptDigest.Clip(whole, 400, keepEnd: false);
+        return note + $" It replied: \"{start}\"" + (start == whole ? "" : " read_child shows the rest.");
+
+        static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
+    }
 
     // ------------------------------------------------------------ the primary's overview
 

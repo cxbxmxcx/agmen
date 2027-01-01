@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Threading;
 using Agmen.Services;
-using MessageBox = System.Windows.MessageBox;
 using WinForms = System.Windows.Forms;
 
 namespace Agmen;
@@ -98,18 +97,18 @@ public partial class App
             return;
         }
         int busy = _workspace?.Tabs.Count(t => t.IsBusy) ?? 0;
-        var answer = MessageBox.Show(
+        bool go = Ask.Confirm(_workspace,
             $"Update Agmen to {ready.Version} now?\n\n"
             + "Every Agmen workspace closes, the update installs, and the workspaces open again with their sessions, "
             + "which resume their conversations."
             + (busy == 0 ? "" : $"\n\n{busy} session{(busy == 1 ? " is" : "s are")} working here, and that work is interrupted."),
-            "Update Agmen", MessageBoxButton.OKCancel, busy == 0 ? MessageBoxImage.Question : MessageBoxImage.Warning);
-        if (answer != MessageBoxResult.OK) return;
+            "Update Agmen");
+        if (!go) return;
         try { Updater.BeginRestart(ready); }
         catch (Exception ex)
         {
             Log.Write($"update: couldn't start: {ex}");
-            MessageBox.Show($"Couldn't start the update: {ex.Message}", "Update Agmen", MessageBoxButton.OK, MessageBoxImage.Error);
+            Ask.Tell(_workspace, $"Couldn't start the update.\n\n{ex.Message}", "Update Agmen");
             return;
         }
         ExitForUpdate();

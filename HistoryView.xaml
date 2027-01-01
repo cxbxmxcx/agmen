@@ -7,7 +7,7 @@
     <UserControl.Resources>
         <!-- A row's buttons: the tree's is tinted, Forget is quiet -->
         <Style x:Key="TreeButton" TargetType="Button" BasedOn="{StaticResource RowButton}">
-            <Setter Property="Background" Value="#FF453B66"/>
+            <Setter Property="Background" Value="{StaticResource AccentDark}"/>
         </Style>
         <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource RowButton}">
             <Setter Property="Background" Value="Transparent"/>

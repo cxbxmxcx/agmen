@@ -38,7 +38,7 @@ public static class TranscriptDigest
         var taskIndex = new Dictionary<string, int>();      // TaskCreate tool_use id -> todo index
         string? lastAssistantId = null;
 
-        foreach (var line in ReadTailLines(path))
+        foreach (var line in TailLines(path))
         {
             JsonDocument doc;
             try { doc = JsonDocument.Parse(line); }
@@ -246,7 +246,8 @@ public static class TranscriptDigest
         return sb.ToString();
     }
 
-    private static IEnumerable<string> ReadTailLines(string path)
+    /// <summary>The last lines of a file its agent may be writing to.</summary>
+    internal static IEnumerable<string> TailLines(string path)
     {
         string text;
         using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))

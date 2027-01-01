@@ -13,6 +13,7 @@
     <SolidColorBrush x:Key="AccentIdle" Color="#FF33D17A"/>
     <SolidColorBrush x:Key="BadgeBg" Color="#FF3A3A4A"/>
     <SolidColorBrush x:Key="AccentPrimary" Color="#FFB18CFF"/>
+    <SolidColorBrush x:Key="AccentDark" Color="#FF453B66"/>
     <SolidColorBrush x:Key="HoverBg" Color="#FF34344A"/>
     <SolidColorBrush x:Key="FieldBg" Color="#FF15151C"/>
     <SolidColorBrush x:Key="FieldEdge" Color="#FF3F3F52"/>
@@ -29,13 +30,15 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                    <Grid>
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6"/>
+                        <!-- Over the button's own color, so an accented one stays so -->
+                        <Border x:Name="Hover" Background="#1AB4B4FF" CornerRadius="6" Visibility="Collapsed"/>
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#FF34344A"/>
+                            <Setter TargetName="Hover" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4"/>
