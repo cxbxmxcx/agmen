@@ -1,6 +1,6 @@
 <h1 align="center">Agmen</h1>
 
-<p align="center"><strong>Windows workspaces for Claude Code, Codex, Kimi Code and Antigravity, where sessions start, direct and answer each other as a tree.</strong></p>
+<p align="center"><strong>Windows workspaces for Claude Code, Codex and Antigravity, where sessions start, direct and answer each other as a tree.</strong></p>
 
 <p align="center">
   <a href="https://github.com/cxbxmxcx/agmen/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/cxbxmxcx/agmen?label=release"></a>
@@ -11,7 +11,7 @@
 
 <p align="center"><img src="docs/images/workspace.png" width="900" alt="The Agmen workspace: a tree of eight sessions on the left, with Claude Code, Codex, Kimi Code and Antigravity sessions, and the primary session's terminal on the right showing a child's report"></p>
 
-Agmen runs your coding-agent CLIs as tabs in one window and connects them. Any session can start child sessions of any agent, hand them work, and hear back when they finish: a Claude Code session can put Codex on the tests, and hand its own fix to a second Codex session for review. A **primary session** at the top, run by whichever of the four agents you choose, keeps an overview of all of them and tells you what needs you. Agmen shows which sessions are working and which are waiting on you, and it brings every tab back, with its conversation and its place in the tree, after a restart or a crash.
+Agmen runs your coding-agent CLIs as tabs in one window and connects them. Any session can start child sessions of any agent, hand them work, and hear back when they finish: a Claude Code session can put Codex on the tests, and hand its own fix to a second Codex session for review. A **primary session** at the top, run by whichever agent you choose, keeps an overview of all of them and tells you what needs you. Agmen shows which sessions are working and which are waiting on you, and it brings every tab back, with its conversation and its place in the tree, after a restart or a crash.
 
 Each tab runs the real CLI, signed in as you, in Windows Terminal's own terminal control. Agmen needs no API keys and sends nothing anywhere.
 
@@ -87,10 +87,11 @@ Agmen looks for each agent on your PATH. An agent it can't find shows as **(not 
 |---|---|---|---|
 | [Claude Code](https://claude.com/claude-code) | `claude.exe` | [Install guide](https://docs.claude.com/en/docs/claude-code/setup) | None |
 | [Codex](https://github.com/openai/codex) | `codex.cmd`, from the npm install, with Node.js | `npm install -g @openai/codex` | None |
-| [Kimi Code](https://moonshotai.github.io/kimi-code/) | `kimi.exe` | [Kimi Code docs](https://moonshotai.github.io/kimi-code/) | [Connect](#connecting-kimi-code-and-antigravity), once |
-| [Antigravity CLI](https://antigravity.google/docs/getting-started/) | `agy.exe` | [Getting started](https://antigravity.google/docs/getting-started/) | [Connect](#connecting-kimi-code-and-antigravity), once |
+| [Antigravity CLI](https://antigravity.google/docs/getting-started/) | `agy.exe` | [Getting started](https://antigravity.google/docs/getting-started/) | [Connect](#connecting-antigravity), once |
 
-Tabs, the tree and the primary session work with any of the four, so one agent is enough. Only the floating session panel is limited to Claude Code sessions.
+Tabs, the tree and the primary session work with any of them, so one agent is enough. Only the floating session panel is limited to Claude Code sessions.
+
+**Other agents may follow.** If you'd run another CLI in Agmen, [say so](https://github.com/cxbxmxcx/agmen/issues/new/choose): interest decides what comes next. Kimi Code ran in Agmen through version 0.5.2 and is no longer supported.
 
 Agmen 0.2.2 was last run with Claude Code 2.1.331 as the primary, and Codex 0.171, Kimi Code 2.7 and Antigravity CLI 1.5.15 as its children. Agmen 0.1 also ran each of them as the primary. These CLIs change often. If one stops working in a tab after it updates, please [open an issue](https://github.com/cxbxmxcx/agmen/issues/new/choose).
 
@@ -98,9 +99,9 @@ Agmen 0.2.2 was last run with Claude Code 2.1.331 as the primary, and Codex 0.17
 
 ### Any agent, as parent or child
 
-- **Four CLIs side by side.** Claude Code, Codex, Kimi Code and Antigravity each run in their own tab, as the real CLI. Slash commands, plugins, permission prompts and status lines work as they do in a terminal.
+- **Your CLIs side by side.** Claude Code, Codex and Antigravity each run in their own tab, as the real CLI. Slash commands, plugins, permission prompts and status lines work as they do in a terminal.
 - **Any of them can start children, and be one.** A session of one agent can start, direct and hear from sessions of any other. Agmen gives every session the same tools for it, over MCP.
-- **Each agent keeps its own setup.** Agmen passes its tools and instructions to Claude Code and Codex on their command line, so their config files stay untouched. Kimi Code and Antigravity read these only from their global config, which **Connect** sets up once and **Disconnect** undoes.
+- **Each agent keeps its own setup.** Agmen passes its tools and instructions to Claude Code and Codex on their command line, so their config files stay untouched. Antigravity reads these only from its global config, which **Connect** sets up once and **Disconnect** undoes.
 
 ### The session tree
 
@@ -149,7 +150,7 @@ On a child card directly under a top-level tab, choose **Share with sibling…**
 
 ### The primary session
 
-- **Any agent can run it.** The primary is a session pinned at the top of the tree. Claude Code, Codex, Kimi Code or Antigravity can run it: **★** asks which one the first time.
+- **Any agent can run it.** The primary is a session pinned at the top of the tree. Claude Code, Codex or Antigravity can run it: **★** asks which one the first time.
 - **An overview of everything.** Besides the tools every session has, the primary can:
   - list the sessions in its workspace, including external Claude Code sessions in Default (`list_sessions`);
   - read what any of them has been doing without interrupting it (`read_session`);
@@ -162,13 +163,13 @@ On a child card directly under a top-level tab, choose **Share with sibling…**
 
 <p align="center"><img src="docs/images/primary-agent.png" width="450" alt="The star button's menu: run the primary session as Claude Code, Codex, Kimi Code or Antigravity"></p>
 
-Each agent's primary gets the same instructions, in the file that agent reads from the primary's folder: `CLAUDE.md` for Claude Code, `AGENTS.md` for Codex, Kimi Code and Antigravity. Kimi Code and Antigravity must be [connected](#connecting-kimi-code-and-antigravity) before they can run the primary, because the primary works through Agmen's tools.
+Each agent's primary gets the same instructions, in the file that agent reads from the primary's folder: `CLAUDE.md` for Claude Code, `AGENTS.md` for Codex and Antigravity. Antigravity must be [connected](#connecting-antigravity) before it can run the primary, because the primary works through Agmen's tools.
 
 ### Workspace plugins
 
 A plugin sets a workspace up for one kind of project. It gives the workspace roles for its child sessions, skills for each role, and a workflow that the primary runs stage by stage. Choose one under **Workspaces ▾ → Workspace plugin**.
 
-- **Works with every agent.** Agmen hands each session its role's skills through its own tools (`list_skills`, `read_skill`), so the same plugin runs in Claude Code, Codex, Kimi Code and Antigravity and changes none of their settings.
+- **Works with every agent.** Agmen hands each session its role's skills through its own tools (`list_skills`, `read_skill`), so the same plugin runs in Claude Code, Codex and Antigravity and changes none of their settings.
 - **The Workflow tab** shows the run as a board: one column per session, with its agent and role, and one row per stage. A stage that needs your approval waits there until you approve it, and the tab turns amber when it does.
 - **Each workspace has its own plugins.** Add a plugin folder in place (for one you're writing), or install one from a .zip. A plugin written for Claude Code works too, with an `agmen-plugin.json` beside it.
 - **Software bake-off** comes with Agmen: Claude Code, Codex and Antigravity each make the same improvement in their own git worktree, review each other's branches, and you pick the result to keep.
@@ -177,7 +178,7 @@ A plugin sets a workspace up for one kind of project. It gives the workspace rol
 
 ### Inspect a session
 
-Every session has three views: **Session**, its terminal, **Inspector**, and **Both**, which shows the two together; click **Both** again to switch between side by side and one above the other. You can also choose **Inspect** from a card's menu. The inspector shows the session as its agent sees it, for Claude Code, Codex, Kimi Code and Antigravity alike, read from the agent's own files and again after each turn:
+Every session has three views: **Session**, its terminal, **Inspector**, and **Both**, which shows the two together; click **Both** again to switch between side by side and one above the other. You can also choose **Inspect** from a card's menu. The inspector shows the session as its agent sees it, for Claude Code, Codex and Antigravity alike, read from the agent's own files and again after each turn:
 
 - **Overview.** The model, effort and permissions, the conversation and its transcript, turns and requests, the context at each request, output tokens, cost where Claude Code records it, compactions, and the working memory.
 - **Context.** What fills the context now: the system prompt, the tool definitions, what the agent added (reminders, skill and tool lists, memory), your messages, replies, thinking, tool calls and tool results, with the largest records. The agent counts only the whole, so the parts are its count split by the size of each part's text.
@@ -242,12 +243,11 @@ Agmen shares Claude Code's user-level MCP servers (`claude mcp add -s user …`)
 
 - Claude Code sessions load them on their own.
 - Codex gets the ones its own config lacks on its command line. A server with env values or headers stays out, since those can be secrets.
-- Kimi Code and Antigravity get them in their MCP config, through Connect, and Agmen keeps them in step before each session starts.
+- Antigravity gets them in its MCP config, through Connect, and Agmen keeps them in step before each session starts.
 
 A remote server that needs a sign-in needs one in each agent:
 
 - Codex: `codex mcp login <name> -c "mcp_servers.<name>.url='<url>'"`.
-- Kimi Code: `/mcp-config login <name>`.
 - Antigravity: `/mcp`.
 
 ### The session panel
@@ -290,21 +290,23 @@ In a terminal, Ctrl+V pastes text without sending its line breaks, an image on t
 - **Web addresses** open in your browser, folders in Explorer, and files in the app Windows opens them with.
 - **Nothing runs from a click.** A program or script, such as an `.exe`, `.cmd`, `.ps1` or shortcut, opens in Explorer with the file selected. Paths on a network share aren't links.
 
-### Connecting Kimi Code and Antigravity
+### Connecting Antigravity
 
-Both read Agmen's settings only from their global config. The first time you start either one, Agmen offers **Connect**, which shows exactly what it will add before you choose:
+Antigravity reads Agmen's settings only from its global config. The first time you start it, Agmen offers **Connect**, which shows exactly what it will add before you choose:
 
 - Agmen's tool server;
 - permission for Agmen's tools to run without asking;
 - an `agmen` agent carrying Agmen's instructions;
-- for Antigravity, the hooks that report its status;
+- the hooks that report its status;
 - your shared MCP servers that it doesn't already have.
 
 <p align="center"><img src="docs/images/connect.png" width="560" alt="The Connect agents window, with the exact entries Connect would write to Antigravity's config"></p>
 
-Before Agmen first changes one of their files, it keeps a copy beside it as `*.agmen-backup`. **Disconnect**, in **Connect agents…** on the **+** menu, removes exactly what Connect added. Outside Agmen, Agmen's own entries do nothing.
+Before Agmen first changes one of its files, it keeps a copy beside it as `*.agmen-backup`. **Disconnect**, in **Connect agents…** on the **+** menu, removes exactly what Connect added. Outside Agmen, Agmen's own entries do nothing.
 
-Without Connect, a Kimi Code or Antigravity tab still runs, but its session can't use Agmen's tools, and an Antigravity card can't show whether it's working. Its card says **No Agmen tools** until you connect the agent and restart the session. The same goes for an agent that is connected to another copy of Agmen: its config names one copy at a time.
+Without Connect, an Antigravity tab still runs, but its session can't use Agmen's tools, and its card can't show whether it's working. The card says **No Agmen tools** until you connect and restart the session. The same goes when Antigravity is connected to another copy of Agmen: its config names one copy at a time.
+
+**If you connected Kimi Code to an earlier Agmen,** the same window offers **Remove**, which takes what Connect added out of Kimi Code's config and leaves the rest of it alone.
 
 ## Keyboard shortcuts
 
@@ -329,7 +331,7 @@ The following paths are relative to the workspace's data folder.
 | What | Where | How to change it |
 |---|---|---|
 | Model, effort and permission mode per agent | `agents.json` | **Agent settings…** on the **+** menu or the tray menu |
-| Kimi Code and Antigravity setup | Their own global config | **Connect agents…** on the **+** menu or the tray menu |
+| Antigravity's setup | Its own global config | **Connect agents…** on the **+** menu or the tray menu |
 | The agent that runs the primary | `workspace.json` | Right-click **★**, or **Run the primary session as** on the **+** menu |
 | The primary's standing instructions | `primary\primary-notes.md` | Edit the file, or ask the primary to remember something |
 | The primary's built-in instructions | `primary\CLAUDE.md` for Claude Code, `primary\AGENTS.md` for the other agents | Agmen rewrites them each time the primary starts. Delete a file's first line to take it over |
@@ -349,7 +351,7 @@ The following paths are relative to the workspace's data folder.
 | `--workspace` | Show the workspace, also when Agmen is already running |
 | `--workspace "Research"` | Create, reopen, or focus the named workspace |
 | `--open <folder>` | Start a new Claude Code tab in that folder |
-| `--open-agent <agent> <folder>` | Start a new tab of `codex`, `kimi` or `antigravity` in that folder |
+| `--open-agent <agent> <folder>` | Start a new tab of `codex` or `antigravity` in that folder |
 | `--resume <session id>` | Reopen a Claude Code conversation |
 | `--check-plugin <folder>` | Load a workspace plugin and print its roles, skills and stages, or what's wrong with it |
 | `--mcp` | The agents in Agmen's tabs run this as Agmen's tool server |
@@ -377,7 +379,7 @@ dotnet build -c Release
 
 **Check conversation behavior.** Run `dotnet run --project Tests/Agmen.Tests.csproj -c Release`. On a Windows desktop, append `-- --native` to also check terminal startup, handoffs and sharing with local test processes.
 
-With all four CLIs installed, run `dotnet run --project Tests/Agmen.Tests.csproj -c Release -- --native --real-providers` to check real terminal input and output. The test opens two temporary workspaces with redirected launcher streams. In each tab it moves the selection in a startup menu or types an unsubmitted marker and checks the response on screen.
+With all three CLIs installed, run `dotnet run --project Tests/Agmen.Tests.csproj -c Release -- --native --real-providers` to check real terminal input and output. The test opens two temporary workspaces with redirected launcher streams. In each tab it moves the selection in a startup menu or types an unsubmitted marker and checks the response on screen.
 
 **Package a build.** `.\publish.ps1` produces `out\Agmen-Setup-x64.exe`, `out\Agmen-win-x64.zip` and SHA-256 checksum files for both. The first installer build downloads a pinned Inno Setup compiler and verifies its checksum. You can supply a local compiler with `-CompilerPath`. For a folder-only build, use `-NoZip` and run `out\Agmen\Agmen.exe` with its native terminal files alongside it.
 
@@ -407,16 +409,16 @@ Each session can read its own handoff, direct its children and report to its par
 They can start children when you or their parent ask for it, within the [limits](#the-session-tree). You see each one appear as a tab. A child runs with the permission mode you set for its agent, never one its parent chose.
 
 **What does Connect change on my computer?**
-Only Kimi Code's and Antigravity's global config, and only what its window shows you first. [Connecting Kimi Code and Antigravity](#connecting-kimi-code-and-antigravity) lists it. Claude Code's and Codex's config files are never changed.
+Only Antigravity's global config, and only what its window shows you first. [Connecting Antigravity](#connecting-antigravity) lists it. Claude Code's and Codex's config files are never changed.
 
 **What happens to my sessions when I close the window, or exit?**
 Closing the window hides it and the sessions keep running. **Exit** stops them. Either way, the next start resumes each conversation.
 
-**Can I use it with only Codex, or only Kimi Code?**
+**Can I use it with only Codex, or only Antigravity?**
 Yes: tabs, the tree and the primary all work with one agent. Only the floating session panel needs Claude Code, since it lists Claude Code sessions.
 
 **Will it run another CLI, such as Gemini CLI?**
-Not yet. Each agent needs a profile: how to launch and resume it, how to give it tools, and how to tell when a turn is over. [Open a request](https://github.com/cxbxmxcx/agmen/issues/new/choose) if you know how a CLI does those.
+Not yet, and interest decides which comes next. Each agent needs a profile: how to launch and resume it, how to give it tools, and how to tell when a turn is over. [Open a request](https://github.com/cxbxmxcx/agmen/issues/new/choose) for the one you'd use, and say how it does those if you know.
 
 **How do I remove it?**
 Disconnect any agents pointing to this installation in **Connect agents…** and exit its workspaces. Choose **Uninstall Agmen** from Start or remove **Agmen** from **Settings → Apps → Installed apps**. Script installations also support `install.ps1 -Uninstall`. Saved workspaces, settings and conversations stay on disk.
@@ -427,8 +429,8 @@ Disconnect any agents pointing to this installation in **Connect agents…** and
 - **A new Codex session sits idle, and messages for it wait.** Codex is asking something first, such as whether to update itself. Open its tab and answer; queued messages go in afterwards.
 - **A child waits with a "trust folder?" badge.** The agent asks once whether to trust a folder it hasn't worked in. Open the tab and answer; the queued task goes in afterwards.
 - **A ✉ badge stays on a card.** A message is waiting, for example because you have text half-typed in that tab. Hover over the badge to see why. Send or clear your text with Ctrl+C, or right-click the card and choose **Type the queued message now** or **Discard queued messages**.
-- **Kimi Code or Antigravity won't start as the primary.** The primary works through Agmen's tools, so Agmen opens **Connect agents…** first. Connect that agent, and choose it again.
-- **A card says "No Agmen tools".** That Kimi Code or Antigravity session started while its agent wasn't connected to this installation of Agmen. Run **Connect agents…** in the installation you intend to use, then restart that tab. Its named workspaces share one connection. If the provider points to a different executable, choose **Connect here** in the desired installation.
+- **Antigravity won't start as the primary.** The primary works through Agmen's tools, so Agmen opens **Connect agents…** first. Connect it, and choose it again.
+- **A card says "No Agmen tools".** That session started while Antigravity wasn't connected to this installation of Agmen. Run **Connect agents…** in the installation you intend to use, then restart the tab. Its named workspaces share one connection. If Antigravity points to another copy, choose **Connect here** in the one you want.
 - **Antigravity reads files but won't edit them or run commands.** Agmen 0.1.0 started Antigravity with a read-only set of tools. Update Agmen, then restart the Antigravity tab.
 - **Shift+Enter sends the message when it should add a line.** The `x64\OpenConsole.exe` file next to `Agmen.exe` is missing. Reinstall, or extract the whole zip.
 - **A shortcut key does nothing.** Another app already uses it. Use the tray menu.
@@ -439,16 +441,14 @@ Disconnect any agents pointing to this installation in **Connect agents…** and
 ## Known limitations
 
 - **Windows only.** The UI is WPF, and the terminals use Windows' pseudo-console.
-- **Kimi Code can still ask before Agmen's tools.** Connect writes the rule that lets Agmen's tools run without asking, but Kimi Code 2.5 asked for each one anyway. Choose **Approve for this session**.
-- **Only a Claude Code primary is limited to Agmen's tools.** A Codex, Kimi Code or Antigravity primary also loads the MCP servers in that agent's own config.
-- **The primary's notes reach the other agents at start.** Claude Code imports `primary-notes.md` itself. For Codex, Kimi Code and Antigravity, Agmen copies the notes into `AGENTS.md` when the primary starts, so a note added later shows after a restart.
+- **Only a Claude Code primary is limited to Agmen's tools.** A Codex or Antigravity primary also loads the MCP servers in that agent's own config.
+- **The primary's notes reach the other agents at start.** Claude Code imports `primary-notes.md` itself. For Codex and Antigravity, Agmen copies the notes into `AGENTS.md` when the primary starts, so a note added later shows after a restart.
 - **The panel lists Claude Code sessions only.** Sessions of the other agents show in the workspace, not in the floating panel.
 - **Exiting Agmen stops its tabs.** The sessions resume on the next start, but work in progress is interrupted.
 - **Typed messages wait in memory.** A message queued for a busy tab is lost if Agmen exits before it goes out.
 - **Older Codex versions show an approval prompt as working.** Agmen reads Codex's waiting from the state Codex announces in its terminal. A Codex that doesn't announce it (0.177.1 does) records no pending approval in its session file, so its card stays amber while it waits for you.
 - **Codex asks about updates before anything else.** Started without a first task, Codex opens on its "Update available" question when an update is waiting. Its tab takes no messages until you answer.
 - **A long message to Codex takes a few seconds to go in.** Codex takes an Enter that comes too soon after typed text as a new line, so Agmen waits up to 8 seconds before pressing Enter, and presses it again if no turn starts.
-- **Kimi Code ignores the agmen agent.** Its interactive sessions start as its default agent. A Kimi Code tab learns Agmen from the tools' descriptions, and a Kimi Code child also from a note in its first message.
 - **Antigravity falls back to its default agent if it refuses Agmen's.** Agmen starts Antigravity as an `agmen` agent that names the tools it may use, and agy won't run an agent that names a tool it doesn't have. If a later agy drops one of them, a new session starts again as agy's default agent: it keeps its tools and Agmen's, but not Agmen's instructions. A conversation that began as the `agmen` agent keeps it when resumed, and answers with agy's error until you update Agmen.
 - **Antigravity's waiting comes from its log.** It has no hook for a pending confirmation or a stopped turn, so Agmen reads them from the log of the agy process in that tab. If a future agy logs them differently, its card shows busy while it waits on you.
 - **Claude asks to trust your home folder every time.** Claude Code never saves trust for the home folder, so each session that starts there asks first, also after every restore. Start sessions in a project folder.
@@ -479,11 +479,10 @@ Agmen reads each agent's status from that agent's own records:
 | `~/.claude/projects/<folder>/<session id>.jsonl` | Each Claude Code transcript, including token usage |
 | The state Codex announces in its terminal (`OSC 7501`: idle, working, blocked, done) | Codex sessions: working, waiting for an approval or an answer, and back at the prompt |
 | `~/.codex/sessions/…/rollout-*.jsonl`, and Codex's `notify` command | Codex sessions: status when Codex announces none, usage, transcript, and the end of each turn |
-| `~/.kimi-code/sessions/…/wire.jsonl` | Kimi Code sessions: status and transcript |
 | Antigravity's hooks, log and `transcript.jsonl` | Antigravity sessions: status and transcript |
 | `<folder>/.git` | Branch, commit and remotes, read from the files without running git |
 
-The primary is an ordinary session of the agent you chose, started in its own folder, `%APPDATA%\Agmen\primary`. Agmen writes that folder's instructions before every start: `CLAUDE.md` for Claude Code, and `AGENTS.md` for Codex, Kimi Code and Antigravity. The tool server offers the primary its four extra tools because of the tab it runs in, whatever the agent. A Claude Code primary also starts with `--mcp-config`, `--strict-mcp-config` and `--settings` files that Agmen writes there.
+The primary is an ordinary session of the agent you chose, started in its own folder, `%APPDATA%\Agmen\primary`. Agmen writes that folder's instructions before every start: `CLAUDE.md` for Claude Code, and `AGENTS.md` for Codex and Antigravity. The tool server offers the primary its four extra tools because of the tab it runs in, whatever the agent. A Claude Code primary also starts with `--mcp-config`, `--strict-mcp-config` and `--settings` files that Agmen writes there.
 
 [docs/PLAN.md](docs/PLAN.md) has the design decisions, a table of what each CLI supports, and what testing found.
 
@@ -492,9 +491,9 @@ The primary is an ordinary session of the agent you chose, started in its own fo
 Agmen began as a tool for daily use by one person. Future plans include the following features.
 
 - **A settings screen**: your own color labels in place of the fixed four, theme, terminal colors, font and size, shortcut keys, notifications and the tree limits.
-- **The panel for every agent**: Codex, Kimi Code and Antigravity sessions in the floating panel, beside Claude Code's.
+- **The panel for every agent**: Codex and Antigravity sessions in the floating panel, beside Claude Code's.
 - **An app icon**, in place of the one drawn in code.
-- **More agent CLIs** as profiles. Gemini CLI is the likely first.
+- **More agent CLIs** as profiles, in the order people [ask for them](https://github.com/cxbxmxcx/agmen/issues/new/choose).
 
 ## Contributing
 
@@ -504,4 +503,4 @@ Bug reports with a log, fixes for an agent CLI that changed its behavior, and sm
 
 [MIT](LICENSE). A released build also contains the Windows Terminal control, Microsoft's ConPTY, EasyWindowsTerminalControl and the .NET runtime, all MIT licensed: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Agmen is not affiliated with Anthropic, OpenAI, Moonshot AI or Google. Claude Code, Codex, Kimi Code and Antigravity are their products.
+Agmen is not affiliated with Anthropic, OpenAI or Google. Claude Code, Codex and Antigravity are their products.

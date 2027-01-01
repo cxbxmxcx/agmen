@@ -18,6 +18,12 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="AgentCard" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBg}"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
     </Window.Resources>
 
     <StackPanel Margin="18,16,18,16">
@@ -25,40 +31,44 @@
         <TextBlock x:Name="Reason" Visibility="Collapsed" Margin="0,8,0,0" FontSize="12.5" TextWrapping="Wrap"
                    Foreground="{StaticResource AccentBusy}"/>
         <TextBlock Margin="0,6,0,14" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"
-                   Text="Kimi Code and Antigravity read Agmen's settings only from their global config. Connect adds Agmen's tool server there, lets its tools run without asking each time, and adds an agmen agent that carries Agmen's instructions; for Antigravity, also the hooks that tell Agmen when it's working. Disconnect removes exactly that. Outside Agmen they do nothing. Sessions already running pick them up when restarted: right-click the tab and choose Restart session. Claude Code and Codex need nothing here: Agmen passes them its settings when it starts them."/>
+                   Text="Antigravity reads Agmen's settings only from its global config. Connect adds Agmen's tool server there, lets its tools run without asking each time, adds the hooks that tell Agmen when Antigravity is working, and adds an agmen agent that carries Agmen's instructions. Disconnect removes exactly that. Outside Agmen they do nothing. Sessions already running pick them up when restarted: right-click the tab and choose Restart session. Claude Code and Codex need nothing here: Agmen passes them its settings when it starts them."/>
 
-        <ItemsControl x:Name="Rows">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Border Background="{StaticResource CardBg}" CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
-                        <StackPanel>
-                            <DockPanel>
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                                    <Button Content="{Binding ConnectText}" Style="{StaticResource ToolButton}"
-                                            IsEnabled="{Binding CanConnect}" Click="OnConnect"/>
-                                    <Button Content="Disconnect" Style="{StaticResource ToolButton}" Margin="8,0,0,0"
-                                            IsEnabled="{Binding CanDisconnect}" Click="OnDisconnect"/>
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
-                                               Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="{Binding StateText}" FontSize="11.5" Margin="0,3,12,0" TextWrapping="Wrap"
-                                               Foreground="{Binding StateBrush}"/>
-                                </StackPanel>
-                            </DockPanel>
-                            <ToggleButton x:Name="ShowPreview" Content="What Connect writes  &#x25BE;" Style="{StaticResource LinkToggle}"
-                                          Margin="0,8,0,0" HorizontalAlignment="Left"/>
-                            <TextBox Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True" Margin="0,6,0,0" Padding="8"
-                                     FontFamily="Cascadia Mono, Consolas" FontSize="11" BorderThickness="0"
-                                     Background="#FF15151C" Foreground="{StaticResource TextPrimary}"
-                                     TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                                     MaxHeight="260"
-                                     Visibility="{Binding IsChecked, ElementName=ShowPreview, Converter={StaticResource BoolToVis}}"/>
-                        </StackPanel>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <Border Style="{StaticResource AgentCard}">
+            <StackPanel>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                        <Button x:Name="ConnectButton" Content="Connect" Style="{StaticResource ToolButton}" Click="OnConnect"/>
+                        <Button x:Name="DisconnectButton" Content="Disconnect" Style="{StaticResource ToolButton}" Margin="8,0,0,0"
+                                Click="OnDisconnect"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Antigravity" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                        <TextBlock x:Name="StateText" FontSize="11.5" Margin="0,3,12,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </DockPanel>
+                <ToggleButton x:Name="ShowPreview" Content="What Connect writes  &#x25BE;" Style="{StaticResource LinkToggle}"
+                              Margin="0,8,0,0" HorizontalAlignment="Left"/>
+                <TextBox x:Name="Preview" IsReadOnly="True" Margin="0,6,0,0" Padding="8"
+                         FontFamily="Cascadia Mono, Consolas" FontSize="11" BorderThickness="0"
+                         Background="#FF15151C" Foreground="{StaticResource TextPrimary}"
+                         TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                         MaxHeight="260"
+                         Visibility="{Binding IsChecked, ElementName=ShowPreview, Converter={StaticResource BoolToVis}}"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Only while Kimi Code's config still has what an earlier version's Connect wrote there -->
+        <Border x:Name="KimiCard" Style="{StaticResource AgentCard}" Visibility="Collapsed">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Remove" Style="{StaticResource ToolButton}" VerticalAlignment="Top"
+                        Click="OnRemoveKimi"/>
+                <StackPanel>
+                    <TextBlock Text="Kimi Code" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                    <TextBlock x:Name="KimiText" FontSize="11.5" Margin="0,3,12,0" TextWrapping="Wrap"
+                               Foreground="{StaticResource TextSecondary}"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
 
         <Button Content="Close" Style="{StaticResource ToolButton}" HorizontalAlignment="Right" Margin="0,4,0,0"
                 IsCancel="True" Click="OnClose"/>

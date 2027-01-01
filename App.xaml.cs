@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows;
 using System.Windows.Interop;
@@ -185,7 +184,7 @@ public partial class App : Application
     /// <summary>
     /// Command line: <c>--open &lt;folder&gt;</c> starts a new session there, and
     /// <c>--resume &lt;session id&gt;</c> reopens a conversation. Both can repeat.
-    /// <c>--open-agent &lt;agent&gt; &lt;folder&gt;</c> starts a session of another agent: codex, kimi or antigravity.
+    /// <c>--open-agent &lt;agent&gt; &lt;folder&gt;</c> starts a session of another agent: codex or antigravity.
     /// </summary>
     private bool OpenFromArgs(string[] args)
     {

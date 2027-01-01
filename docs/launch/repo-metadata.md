@@ -4,7 +4,7 @@ What to set on github.com/cxbxmxcx/agmen when it goes public, and the commands t
 
 ## Description
 
-> Windows workspace for coding agents: run Claude Code, Codex, Kimi Code and Antigravity CLI sessions as a tree of tabs, where any session can start and direct child sessions of any agent.
+> Windows workspace for coding agents: run Claude Code, Codex and Antigravity CLI sessions as a tree of tabs, where any session can start and direct child sessions of any agent.
 
 ## Website
 
@@ -15,7 +15,7 @@ Change it to the launch video's address once the video is up.
 ## Topics
 
 ```
-claude-code  codex  kimi-code  antigravity  ai-agents  coding-agents  agent-orchestration
+claude-code  codex  antigravity  ai-agents  coding-agents  agent-orchestration
 multi-agent  mcp  model-context-protocol  ai-coding  developer-tools  windows  wpf
 dotnet  csharp  terminal  conpty
 ```
@@ -28,9 +28,9 @@ dotnet  csharp  terminal  conpty
 
 ```powershell
 gh repo edit cxbxmxcx/agmen `
-  --description "Windows workspace for coding agents: run Claude Code, Codex, Kimi Code and Antigravity CLI sessions as a tree of tabs, where any session can start and direct child sessions of any agent." `
+  --description "Windows workspace for coding agents: run Claude Code, Codex and Antigravity CLI sessions as a tree of tabs, where any session can start and direct child sessions of any agent." `
   --homepage "https://github.com/cxbxmxcx/agmen/releases/latest" `
-  --add-topic claude-code,codex,kimi-code,antigravity,ai-agents,coding-agents,agent-orchestration,multi-agent,mcp,model-context-protocol,ai-coding,developer-tools,windows,wpf,dotnet,csharp,terminal,conpty `
+  --add-topic claude-code,codex,antigravity,ai-agents,coding-agents,agent-orchestration,multi-agent,mcp,model-context-protocol,ai-coding,developer-tools,windows,wpf,dotnet,csharp,terminal,conpty `
   --enable-issues --enable-discussions=false --enable-wiki=false
 
 # SECURITY.md sends reports to private advisories, which must be switched on.

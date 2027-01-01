@@ -42,7 +42,7 @@ public partial class WorkspaceWindow
     {
         var name = AgentProfiles.DisplayName(agent);
         if (!AgentProfiles.IsInstalled(agent)) return $"{name} isn't installed.";
-        if (AgentConnect.Connectable.Contains(agent) && AgentConnect.StateOf(agent) != AgentConnect.State.Connected)
+        if (AgentConnect.NeededFor(agent))
             return $"{name} isn't connected to this copy of Agmen, so it couldn't take its work or hand it back. Use Connect agents… on the + menu, or give the step another agent.";
         return null;
     }

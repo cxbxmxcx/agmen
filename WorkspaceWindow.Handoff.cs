@@ -200,7 +200,7 @@ public partial class WorkspaceWindow
         if (!Directory.Exists(cwd)) throw new DirectoryNotFoundException($"The session folder is missing: {cwd}");
         if (!AgentProfiles.IsInstalled(agent))
             throw new InvalidOperationException($"{AgentProfiles.DisplayName(agent)} isn't installed.");
-        if (AgentConnect.Connectable.Contains(agent) && AgentConnect.StateOf(agent) != AgentConnect.State.Connected)
+        if (AgentConnect.NeededFor(agent))
             throw new InvalidOperationException($"Connect {AgentProfiles.DisplayName(agent)} to this copy of Agmen to read the handoff.");
     }
 
@@ -378,7 +378,7 @@ public partial class WorkspaceWindow
 
     private void ConnectHandoffTarget(AgentKind agent)
     {
-        if (AgentConnect.Connectable.Contains(agent) && AgentConnect.StateOf(agent) != AgentConnect.State.Connected)
+        if (AgentConnect.NeededFor(agent))
             RunConnect($"Connect {AgentProfiles.DisplayName(agent)} so the session can read its inherited conversation.");
     }
 

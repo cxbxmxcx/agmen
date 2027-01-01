@@ -26,7 +26,6 @@ public sealed record AgentSessionState(string? SessionId, int TurnsCompleted, st
 /// <list type="bullet">
 /// <item>Codex from its session file, ~/.codex/sessions/yyyy/MM/dd/rollout-*-&lt;id&gt;.jsonl, and the
 /// notify command Agmen gives it on its command line;</item>
-/// <item>Kimi Code from its session log, ~/.kimi-code/sessions/&lt;workspace&gt;/&lt;session&gt;/agents/main/wire.jsonl;</item>
 /// <item>Antigravity from its hooks, once the user has connected it.</item>
 /// </list>
 /// <see cref="Poll"/> runs on a background thread; hook events arrive on pipe threads.
@@ -40,7 +39,7 @@ public sealed class AgentMonitor
         public string? SessionId;
         public bool Confirmed;
         public Task? CodexOwnershipCheck;
-        /// <summary>The file followed for status: Codex's session file or Kimi's wire.jsonl.</summary>
+        /// <summary>The file followed for status: Codex's session file.</summary>
         public string? File;
         public long Offset;
         /// <summary>"", "busy", "idle" or "waiting"; empty until the session reports anything.</summary>
@@ -49,7 +48,7 @@ public sealed class AgentMonitor
         public long ContextTokens, ContextWindow, OutputTokens, InputTokens, CachedTokens;
         public DateTimeOffset? LastActivity;
         public int TurnsCompleted;
-        /// <summary>What read_session reads: Codex's session file, Kimi's wire.jsonl, Antigravity's transcript.jsonl.</summary>
+        /// <summary>What read_session reads: Codex's session file, Antigravity's transcript.jsonl.</summary>
         public string? Transcript;
         public string? LastReply;
         public DateTime LastSearch = DateTime.MinValue;
@@ -74,7 +73,6 @@ public sealed class AgentMonitor
 
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private static readonly string CodexSessions = Path.Combine(Home, ".codex", "sessions");
-    private static readonly string KimiHome = Path.Combine(Home, ".kimi-code");
 
     private readonly object _gate = new();
     private readonly Dictionary<Guid, Track> _tracks = new();
@@ -100,7 +98,6 @@ public sealed class AgentMonitor
                         PollCodex(tab, track);
                         ApplyCodexTerminal(tab, track);
                     }
-                    else if (tab.Agent == AgentKind.Kimi) PollKimi(tab, track);
                     // Antigravity reports its turns through hooks (see OnHook), the rest in its log.
                     else if (tab.Agent == AgentKind.Antigravity) PollAntigravity(tab, track);
                 }
@@ -516,168 +513,12 @@ public sealed class AgentMonitor
         t.LastActivity = DateTimeOffset.Now;
     }
 
-    // ------------------------------------------------------------ Kimi Code
-
-    private void PollKimi(AgentTabRef tab, Track t)
-    {
-        if (!t.Confirmed && DateTime.UtcNow - t.LastSearch >= TimeSpan.FromSeconds(3))
-        {
-            if (KimiSessionForProcess(tab.Cwd, tab.Pid) is { } owned)
-            {
-                if (t.SessionId != owned.Id)
-                {
-                    t.File = t.Transcript = null;
-                    t.Offset = 0;
-                    t.TurnsCompleted = 0;
-                    t.LastReply = null;
-                    t.Status = "";
-                    t.InputTokens = t.CachedTokens = t.OutputTokens = 0;
-                }
-                t.Confirmed = true;
-                t.SessionId = owned.Id;
-            }
-            else if (t.File != null) t.LastSearch = DateTime.UtcNow;
-        }
-        if (t.File is null)
-        {
-            if (DateTime.UtcNow - t.LastSearch < TimeSpan.FromSeconds(3)) return;
-            t.LastSearch = DateTime.UtcNow;
-            var dir = t.SessionId is { } id ? KimiSessionDir(id)?.Dir : ClaimKimiSession(tab, t);
-            if (dir is null) return;
-            var wire = Path.Combine(dir, "agents", "main", "wire.jsonl");
-            if (!System.IO.File.Exists(wire)) return;
-            t.File = t.Transcript = wire;
-        }
-        foreach (var line in ReadNewLines(t.File, ref t.Offset)) ApplyKimi(line, t);
-    }
-
-    // Multiple Kimi tabs can share a workdir. Its held session lock identifies the CLI process
-    // even when an effort override placed a cmd.exe between the terminal and Kimi.
-    internal static (string Id, string Dir)? KimiSessionForProcess(string cwd, int pid, string? home = null)
-    {
-        var locks = Path.Combine(home ?? KimiHome, "locks", "sessions");
-        if (pid <= 0 || !Directory.Exists(locks)) return null;
-        foreach (var file in Directory.EnumerateFiles(locks, "*.lock"))
-        {
-            if (!KimiLockBelongsTo(file, pid)) continue;
-            string id = Path.GetFileNameWithoutExtension(file);
-            foreach (var session in KimiIndex(home))
-                if (session.Id.Equals(id, StringComparison.OrdinalIgnoreCase) && SameFolder(cwd, session.WorkDir))
-                    return (id, session.Dir);
-        }
-        return null;
-    }
-
-    private static bool KimiLockBelongsTo(string file, int pid)
-    {
-        if (pid <= 0) return false;
-        try
-        {
-            using var doc = JsonDocument.Parse(File.ReadAllText(file));
-            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("pid", out var value)
-                || value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var owner) || owner <= 0) return false;
-            return ProcessTree.Ancestry(owner).Any(node => node.Pid == pid);
-        }
-        catch (IOException) { return false; }
-        catch (JsonException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
-    }
-
-    /// <summary>A Kimi session's folder and working directory, from Kimi's session index.</summary>
-    public static (string Dir, string WorkDir)? KimiSessionDir(string sessionId)
-    {
-        foreach (var (id, dir, workDir) in KimiIndex())
-            if (string.Equals(id, sessionId, StringComparison.OrdinalIgnoreCase)) return (dir, workDir);
-        return null;
-    }
-
-    /// <summary>Kimi adds a session to its index on the first prompt; the newest unclaimed one for this folder is this tab's.</summary>
-    private string? ClaimKimiSession(AgentTabRef tab, Track t)
-    {
-        var claimed = _tracks.Values.Where(x => x != t && x.SessionId is not null).Select(x => x.SessionId!).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var since = new DateTimeOffset(tab.StartedAt.AddSeconds(-10)).ToUnixTimeMilliseconds();
-        foreach (var (id, dir, workDir) in KimiIndex().Reverse())
-        {
-            if (claimed.Contains(id) || !SameFolder(workDir, tab.Cwd)) continue;
-            var state = Path.Combine(dir, "state.json");
-            if (!System.IO.File.Exists(state)) continue;
-            // Older Kimi versions wrote createdAt as text; those sessions are never this tab's.
-            long? created;
-            try
-            {
-                using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(state));
-                created = Long(doc.RootElement, "createdAt");
-            }
-            catch (Exception) { continue; }   // being written, or unreadable
-            if (created is null || created < since) continue;
-            t.SessionId = id;
-            return dir;
-        }
-        return null;
-    }
-
-    /// <summary>Every session in Kimi's session index: its id, its folder of records, and its working folder.</summary>
-    internal static IEnumerable<(string Id, string Dir, string WorkDir)> KimiIndex(string? home = null)
-    {
-        var index = Path.Combine(home ?? KimiHome, "session_index.jsonl");
-        if (!System.IO.File.Exists(index)) return Array.Empty<(string, string, string)>();
-        var list = new List<(string, string, string)>();
-        foreach (var line in ReadAllLinesShared(index))
-        {
-            try
-            {
-                using var doc = JsonDocument.Parse(line);
-                var r = doc.RootElement;
-                if (Str(r, "sessionId") is { } id && Str(r, "sessionDir") is { } dir)
-                    list.Add((id, Path.GetFullPath(dir), Str(r, "workDir") ?? ""));
-            }
-            catch (JsonException) { /* a line being written */ }
-        }
-        return list;
-    }
-
-    private static void ApplyKimi(string line, Track t)
-    {
-        using var doc = JsonDocument.Parse(line);
-        var r = doc.RootElement;
-        if (Long(r, "time") is { } ms) t.LastActivity = DateTimeOffset.FromUnixTimeMilliseconds(ms);
-        switch (Str(r, "type"))
-        {
-            case "agent.turn.started" or "turn.prompt" or "interaction.resolved":
-                t.Status = "busy";
-                break;
-            case "interaction.request":
-                t.Status = "waiting";
-                break;
-            case "usage.record" when r.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object:
-                long fresh = (Long(usage, "inputOther") ?? 0) + (Long(usage, "inputCacheCreation") ?? 0), cached = Long(usage, "inputCacheRead") ?? 0;
-                t.InputTokens += fresh;
-                t.CachedTokens += cached;
-                t.OutputTokens += Long(usage, "output") ?? 0;
-                t.ContextTokens = fresh + cached;
-                break;
-            case "turn.ended":
-                t.Status = "idle";
-                t.TurnsCompleted++;
-                break;
-            case "agent.turn.ended" or "prompt.completed":
-                t.Status = "idle";
-                break;
-            case "agent.message.appended"
-                when r.TryGetProperty("message", out var outer) && outer.TryGetProperty("message", out var m)
-                     && Str(m, "role") == "assistant" && AgentTranscripts.TextOf(m) is { Length: > 0 } reply:
-                t.LastReply = reply;
-                break;
-        }
-    }
-
     /// <summary>
     /// True when the agent won't ask the user whether to trust this folder before its prompt
     /// comes up, so text Agmen types reaches the prompt and not that question.
     /// </summary>
     public static bool Trusts(AgentKind agent, string folder) => agent switch
     {
-        AgentKind.Kimi => KimiTrusts(folder),
         AgentKind.Antigravity => AntigravityTrusts(folder),
         AgentKind.Codex => CodexTrusts(folder),
         _ => false,
@@ -746,23 +587,6 @@ public sealed class AgentMonitor
         return null;
     }
 
-    /// <summary>True when Kimi has been told to trust this folder, so its prompt, not a trust question, takes typed text.</summary>
-    public static bool KimiTrusts(string folder)
-    {
-        var dir = Path.Combine(KimiHome, "workspace-trust");
-        if (!Directory.Exists(dir)) return false;
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(dir))
-            {
-                using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(file));
-                if (SameFolder(Str(doc.RootElement, "root"), folder)) return true;
-            }
-        }
-        catch (Exception) { /* unreadable trust store: not trusted */ }
-        return false;
-    }
-
     // ------------------------------------------------------------ helpers
 
     private static List<string> ReadNewLines(string path, ref long offset)
@@ -802,16 +626,6 @@ public sealed class AgentMonitor
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(fs, Encoding.UTF8);
         return reader.ReadLine();
-    }
-
-    private static IEnumerable<string> ReadAllLinesShared(string path)
-    {
-        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(fs, Encoding.UTF8);
-        var lines = new List<string>();
-        while (reader.ReadLine() is { } line)
-            if (line.Length > 1) lines.Add(line);
-        return lines;
     }
 
     /// <summary>Agents write folders with either slash and any case.</summary>

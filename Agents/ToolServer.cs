@@ -17,7 +17,7 @@ public static class ToolServer
 {
     public static string Exe => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Agmen.exe");
 
-    /// <summary>The agmen server as an MCP config entry, in the shape Claude Code, Kimi and Antigravity all read.</summary>
+    /// <summary>The agmen server as an MCP config entry, in the shape Claude Code and Antigravity both read.</summary>
     public static JsonObject Entry() => new()
     {
         ["command"] = Exe,

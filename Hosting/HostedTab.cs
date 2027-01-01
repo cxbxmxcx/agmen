@@ -21,7 +21,7 @@ public enum TabState { Pending, Starting, Running, Ended, Failed }
 
 /// <summary>
 /// One agent session living in an Agmen tab: a terminal control running the agent's CLI
-/// (Claude Code, Codex, Kimi Code or Antigravity) on a pseudo-console, plus everything the
+/// (Claude Code, Codex or Antigravity) on a pseudo-console, plus everything the
 /// sidebar card shows about it.
 /// </summary>
 public sealed class HostedTab : INotifyPropertyChanged
@@ -319,10 +319,10 @@ public sealed class HostedTab : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// The command line for Codex, Kimi Code or Antigravity, resuming <see cref="SessionId"/>
-    /// when known. Codex gets Agmen's tool server and turn-finished notify command as -c
-    /// overrides; Kimi and Antigravity read theirs from the global config that Connect writes,
-    /// and start as the agmen agent that Connect installs.
+    /// The command line for Codex or Antigravity, resuming <see cref="SessionId"/> when known.
+    /// Codex gets Agmen's tool server and turn-finished notify command as -c overrides;
+    /// Antigravity reads its own from the global config that Connect writes, and starts as the
+    /// agmen agent that Connect installs.
     /// Null when the agent isn't installed.
     /// </summary>
     private string? OtherAgentCommand(out bool withPrompt)
@@ -356,47 +356,18 @@ public sealed class HostedTab : INotifyPropertyChanged
                     _promptOnCommandLine = prompt;
                 }
                 break;
-            case AgentKind.Kimi:
-                if (AgentProfiles.Locate(AgentKind.Kimi) is not { } kimi)
-                {
-                    Fail("kimi.exe was not found on PATH");
-                    return null;
-                }
-                AgentConnect.KeepServersShared(AgentKind.Kimi);
-                cmd.Append(Quote(kimi));
-                if (SessionId is not null) cmd.Append(" -S ").Append(QuoteArg(SessionId));
-                // A new session asks for the agmen agent, Kimi's default with Agmen's guide; a resumed
-                // one keeps the agent it started with. Kimi 2.1's interactive mode still binds its
-                // default agent whatever --agent or --agent-file says, so until it honors them a
-                // Kimi tab learns Agmen from the tools' descriptions and a child's first message.
-                else if (AgentConnect.AgentFor(AgentKind.Kimi) is { } kimiAgent) cmd.Append(" --agent ").Append(kimiAgent);
-                foreach (var arg in AgentSettings.KimiArgs(Launch)) cmd.Append(' ').Append(QuoteArg(arg));
-                // Kimi has no flag for a first message, so it waits in the queue until Kimi is ready for it.
-                if (prompt is not null) Enqueue(new OutboxMessage { Text = prompt, Origin = "parent",
-                    ReportTo = ReportFirstPromptTo, Key = HandoffId.HasValue ? "handoff" : null });
-                // Nor for its effort: that comes only from the environment, which this tab's process
-                // can get only through cmd. Every part of the command line here is free of cmd's
-                // special characters: paths, ids, and model names the settings checked.
-                if (AgentSettings.Checked(AgentKind.Kimi, Launch).Effort is { } effort)
-                {
-                    var shell = Environment.GetEnvironmentVariable("ComSpec") is { Length: > 0 } comspec ? comspec : "cmd.exe";
-                    var kimiCommand = cmd.ToString();
-                    cmd.Clear().Append(Quote(shell)).Append(" /d /s /c \"set \"").Append(AgentSettings.KimiEffortVariable)
-                       .Append('=').Append(effort).Append("\" && ").Append(kimiCommand).Append('"');
-                }
-                break;
             case AgentKind.Antigravity:
                 if (AgentProfiles.Locate(AgentKind.Antigravity) is not { } agy)
                 {
                     Fail("agy.exe was not found on PATH");
                     return null;
                 }
-                AgentConnect.KeepServersShared(AgentKind.Antigravity);
+                AgentConnect.KeepServersShared();
                 cmd.Append(Quote(agy));
                 // The agmen agent, Antigravity's default with Agmen's guide, also on resume, so a
                 // conversation started before Connect picks it up.
                 // Not after agy refused to run it: see TakeAgentRefusal.
-                if (!WithoutAgent && AgentConnect.AgentFor(AgentKind.Antigravity) is { } agyAgent)
+                if (!WithoutAgent && AgentConnect.SessionAgent() is { } agyAgent)
                 {
                     cmd.Append(" --agent ").Append(agyAgent);
                     _startedWithAgent = true;

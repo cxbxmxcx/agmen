@@ -16,16 +16,16 @@ internal static class WorkspaceChecks
             Note = "check the rendering", ParentId = Guid.NewGuid(), IsCollapsed = true,
             LaunchModel = "opus", LaunchEffort = "high"
         };
-        var replacement = WorkspaceWindow.NewContinuation(source, AgentKind.Kimi, history);
+        var replacement = WorkspaceWindow.NewContinuation(source, AgentKind.Antigravity, history);
         if (replacement.Id != source.Id || replacement.ParentId != source.ParentId || replacement.Title != "design"
             || replacement.Cwd != source.Cwd || replacement.Note != source.Note || !replacement.IsCollapsed
-            || replacement.Category != TabCategory.Planning || replacement.Agent != AgentKind.Kimi)
+            || replacement.Category != TabCategory.Planning || replacement.Agent != AgentKind.Antigravity)
             throw new Exception("Switching providers lost the tab's place or metadata.");
         if (replacement.HandoffId != history || replacement.SessionId != null || source.SessionId != "original-conversation"
             || replacement.LaunchModel != null || replacement.LaunchEffort != null)
             throw new Exception("The replacement did not get a fresh conversation with its own agent settings.");
 
-        var primary = new HostedTab(PrimarySetup.Folder, "old-primary", isPrimary: true, agent: AgentKind.Kimi);
+        var primary = new HostedTab(PrimarySetup.Folder, "old-primary", isPrimary: true, agent: AgentKind.Codex);
         var next = WorkspaceWindow.NewContinuation(primary, AgentKind.Claude, history);
         if (!next.IsPrimary || next.Id != primary.Id || next.LaunchName != PrimarySetup.SessionName
             || next.SessionId != null || next.HandoffId != history)

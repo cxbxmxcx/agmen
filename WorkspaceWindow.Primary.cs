@@ -1,4 +1,3 @@
-using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using Agmen.Agents;
 using Agmen.Hosting;
@@ -95,8 +94,8 @@ public partial class WorkspaceWindow
     }
 
     /// <summary>
-    /// Whether the agent can run the primary: it is installed and, for Kimi Code and Antigravity,
-    /// connected, which this offers first. A primary without Agmen's tools can do nothing.
+    /// Whether the agent can run the primary: it is installed and, for Antigravity, connected,
+    /// which this offers first. A primary without Agmen's tools can do nothing.
     /// </summary>
     private bool PrimaryCanRun(AgentKind agent)
     {
@@ -106,10 +105,10 @@ public partial class WorkspaceWindow
             Notice($"{name} isn't installed, so it can't run as the primary.");
             return false;
         }
-        if (AgentConnect.Connectable.Contains(agent) && AgentConnect.StateOf(agent) != AgentConnect.State.Connected)
+        if (AgentConnect.NeededFor(agent))
         {
             RunConnect($"{name} isn't connected to this copy of Agmen yet. The primary works through Agmen's tools, so connect {name} first.");
-            if (AgentConnect.StateOf(agent) != AgentConnect.State.Connected)
+            if (AgentConnect.NeededFor(agent))
             {
                 Notice($"{name} isn't connected, so it can't run as the primary.");
                 return false;
@@ -148,7 +147,6 @@ public partial class WorkspaceWindow
     {
         AgentKind.Claude => RestoreService.HasTranscript(sessionId),
         AgentKind.Codex => AgentMonitor.FindCodexFile(sessionId) is not null,
-        AgentKind.Kimi => AgentMonitor.KimiSessionDir(sessionId) is not null,
         _ => true,
     };
 

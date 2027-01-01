@@ -10,9 +10,9 @@ namespace Agmen.Agents;
 /// The MCP servers every session gets, whatever its agent: Claude Code's user-level servers, read
 /// from ~/.claude.json, so a server added with <c>claude mcp add -s user</c> reaches every agent.
 /// Claude sessions load them on their own. Codex gets them as -c overrides when it starts
-/// (<see cref="CodexOverrides"/>), so its config.toml stays untouched. Kimi Code and Antigravity
-/// read servers only from their own config, where <see cref="AgentConnect"/> keeps them beside the
-/// agmen server, in the shape <see cref="EntryFor"/> gives.
+/// (<see cref="CodexOverrides"/>), so its config.toml stays untouched. Antigravity reads servers
+/// only from its own config, where <see cref="AgentConnect"/> keeps them beside the agmen server,
+/// in the shape <see cref="AntigravityEntry"/> gives.
 /// </summary>
 public static class SharedServers
 {
@@ -82,10 +82,10 @@ public static class SharedServers
         s.Command is not null ? s.Command + "\n" + string.Join("\n", s.Args) : s.Url!.TrimEnd('/');
 
     /// <summary>
-    /// The server as an entry of Kimi's mcp.json or Antigravity's mcp_config.json, or null when the
-    /// agent can't take it: Antigravity names its remote servers by serverUrl and has no SSE.
+    /// The server as an entry of Antigravity's mcp_config.json, which names a remote server's
+    /// address serverUrl, or null when Antigravity can't take it: it has no SSE.
     /// </summary>
-    public static JsonObject? EntryFor(AgentKind agent, Server s)
+    public static JsonObject? AntigravityEntry(Server s)
     {
         var entry = new JsonObject();
         if (s.Command is not null)
@@ -95,16 +95,8 @@ public static class SharedServers
             if (s.Env is not null) entry["env"] = s.Env.DeepClone();
             return entry;
         }
-        if (agent == AgentKind.Antigravity)
-        {
-            if (s.Transport == "sse") return null;
-            entry["serverUrl"] = s.Url;
-        }
-        else
-        {
-            if (s.Transport == "sse") entry["transport"] = "sse";
-            entry["url"] = s.Url;
-        }
+        if (s.Transport == "sse") return null;
+        entry["serverUrl"] = s.Url;
         if (s.Headers is not null) entry["headers"] = s.Headers.DeepClone();
         return entry;
     }

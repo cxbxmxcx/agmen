@@ -73,7 +73,6 @@ internal sealed class PortableTranscript(TextWriter output)
             {
                 case AgentKind.Claude: Claude(row); break;
                 case AgentKind.Codex: Codex(row); break;
-                case AgentKind.Kimi: Kimi(row); break;
                 case AgentKind.Antigravity: Antigravity(row); break;
                 default: throw new ArgumentOutOfRangeException(nameof(agent));
             }
@@ -172,28 +171,6 @@ internal sealed class PortableTranscript(TextWriter output)
     {
         if (text is null || text.StartsWith("# AGENTS.md instructions for ", StringComparison.Ordinal)) return;
         Entry("User", CodexContext.Replace(text, ""));
-    }
-
-    private void Kimi(JsonElement row)
-    {
-        if (Str(row, "type") != "agent.message.appended") return;
-        var envelope = Field(row, "message");
-        var message = Field(envelope, "message");
-        var meta = Field(envelope, "meta");
-        var content = Field(message, "content");
-        switch (Str(message, "role"))
-        {
-            case "user" when Str(Field(meta, "origin"), "kind") != "system_trigger":
-                Entry("User", Parts(content));
-                break;
-            case "assistant":
-                Entry("Kimi", Parts(content));
-                if (Field(message, "toolCalls") is { ValueKind: JsonValueKind.Array } calls)
-                    foreach (var call in calls.EnumerateArray())
-                        ToolCall(Str(call, "name"), Str(call, "id"), Field(call, "arguments"));
-                break;
-            case "tool": ToolResult(Str(message, "toolCallId"), Parts(content)); break;
-        }
     }
 
     private static readonly Regex UserRequest = new(@"<USER_REQUEST>([\s\S]*?)</USER_REQUEST>", RegexOptions.Compiled);

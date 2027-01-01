@@ -2,8 +2,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -20,9 +18,7 @@ using Cursors = System.Windows.Input.Cursors;
 using FontFamily = System.Windows.Media.FontFamily;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using ListBox = System.Windows.Controls.ListBox;
-using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using Orientation = System.Windows.Controls.Orientation;
-using Panel = System.Windows.Controls.Panel;
 using Point = System.Windows.Point;
 using TextBox = System.Windows.Controls.TextBox;
 using UserControl = System.Windows.Controls.UserControl;
@@ -261,8 +257,6 @@ public sealed class InspectorView : UserControl
             page.Children.Add(Text($"{d.Tools.Count} tools{(d.ToolsInContext ? $" sent to the model with every request: about {defs * perChar:N0} tokens of definitions" : "")}.", bottom: 4));
         if (d.ToolsNote is { } note) page.Children.Add(Text(note, dim: true, bottom: 4));
         if (d.Tools.Count == 0 && d.ToolsNote is null) page.Children.Add(Text("This transcript doesn't record the tools the agent was given.", dim: true));
-        foreach (var (server, problem) in d.FailedServers)
-            page.Children.Add(Text($"{server} didn't start: {problem}", color: Res("AccentBusy")));
         foreach (var group in d.Tools.GroupBy(t => t.Group).OrderByDescending(g => g.Sum(t => t.Chars)))
         {
             var list = Facts(columns: 3);
@@ -301,7 +295,6 @@ public sealed class InspectorView : UserControl
         {
             AgentKind.Claude => "Claude Code reads CLAUDE.md files from the drive down to this folder, yours in ~/.claude, and its auto memory for this folder.",
             AgentKind.Codex => "Codex reads ~/.codex/AGENTS.md and an AGENTS.md in each folder from the repository root down to this one.",
-            AgentKind.Kimi => "Kimi Code reads an AGENTS.md in each folder from the repository root down to this one.",
             _ => "Antigravity reads ~/.gemini/GEMINI.md, and GEMINI.md and AGENTS.md from the repository root down to this folder.",
         } + " A file marked loaded is one the transcript names.", dim: true, bottom: 6));
         if (d.Instructions.Count == 0) page.Children.Add(Text("There are none for this session's folder.", dim: true));

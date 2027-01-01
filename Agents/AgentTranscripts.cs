@@ -7,22 +7,19 @@ using Agmen.Orchestration;
 namespace Agmen.Agents;
 
 /// <summary>
-/// Reads the recent conversation of a Codex, Kimi Code or Antigravity session for read_session,
-/// from the same files <see cref="AgentMonitor"/> follows: Codex's session file, Kimi's
-/// wire.jsonl, and Antigravity's transcript.jsonl.
+/// Reads the recent conversation of a Codex or Antigravity session for read_session, from the
+/// same files <see cref="AgentMonitor"/> follows: Codex's session file and Antigravity's
+/// transcript.jsonl.
 /// </summary>
 public static class AgentTranscripts
 {
-    /// <summary>The latest prompts and replies, and what the session waits for the user to approve, if anything.</summary>
-    public sealed record Digest(List<TranscriptDigest.Message> Messages, string? Waiting);
-
     private const int TailBytes = 4 * 1024 * 1024;
     private static readonly Regex UserRequest = new(@"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", RegexOptions.Singleline | RegexOptions.Compiled);
 
-    public static Digest Read(AgentKind agent, string path, int maxMessages)
+    /// <summary>The latest prompts and replies, oldest first.</summary>
+    public static List<TranscriptDigest.Message> Read(AgentKind agent, string path, int maxMessages)
     {
         var messages = new List<TranscriptDigest.Message>();
-        string? waiting = null;
         var label = AgentProfiles.ShortName(agent).ToLowerInvariant();
         foreach (var line in TailLines(path))
         {
@@ -36,12 +33,11 @@ public static class AgentTranscripts
                 switch (agent)
                 {
                     case AgentKind.Codex: ReadCodex(r, messages, label); break;
-                    case AgentKind.Kimi: waiting = ReadKimi(r, messages, label, waiting); break;
                     case AgentKind.Antigravity: ReadAntigravity(r, messages, label); break;
                 }
             }
         }
-        return new Digest(messages.TakeLast(Math.Clamp(maxMessages, 1, 20)).ToList(), waiting);
+        return messages.TakeLast(Math.Clamp(maxMessages, 1, 20)).ToList();
     }
 
     private static void ReadCodex(JsonElement r, List<TranscriptDigest.Message> messages, string label)
@@ -53,26 +49,6 @@ public static class AgentTranscripts
         // Codex adds its own context to the conversation as tagged user messages; they aren't the user's.
         if (string.IsNullOrWhiteSpace(text) || (role == "user" && text.TrimStart().StartsWith('<'))) return;
         messages.Add(new TranscriptDigest.Message(role == "user" ? "user" : label, Time(Str(r, "timestamp")), text.Trim()));
-    }
-
-    private static string? ReadKimi(JsonElement r, List<TranscriptDigest.Message> messages, string label, string? waiting)
-    {
-        DateTimeOffset? at = r.TryGetProperty("time", out var t) && t.ValueKind == JsonValueKind.Number && t.TryGetInt64(out var ms) ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
-        switch (Str(r, "type"))
-        {
-            case "agent.message.appended" when r.TryGetProperty("message", out var outer) && outer.TryGetProperty("message", out var m):
-                var role = Str(m, "role");
-                if (role is ("user" or "assistant") && TextOf(m) is { Length: > 0 } text)
-                    messages.Add(new TranscriptDigest.Message(role == "user" ? "user" : label, at, text.Trim()));
-                return waiting;
-            case "interaction.request" when r.TryGetProperty("request", out var req):
-                var display = req.TryGetProperty("display", out var d) ? Str(d, "summary") : null;
-                return display ?? Str(req, "toolName") ?? "an action";
-            case "interaction.resolved" or "turn.ended":
-                return null;
-            default:
-                return waiting;
-        }
     }
 
     private static void ReadAntigravity(JsonElement r, List<TranscriptDigest.Message> messages, string label)

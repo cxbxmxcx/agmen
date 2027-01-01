@@ -10,7 +10,7 @@ namespace Agmen.Orchestration;
 /// Prepares the primary session's own folder before every start: its instructions, the user's
 /// notes and, for Claude Code, its permissions and an MCP configuration that points at this
 /// Agmen executable. Any agent can run as the primary. Claude Code reads its instructions from
-/// CLAUDE.md; Codex, Kimi Code and Antigravity read AGENTS.md. Regenerating each time keeps the
+/// CLAUDE.md; Codex and Antigravity read AGENTS.md. Regenerating each time keeps the
 /// executable path and the notes current.
 /// </summary>
 public static class PrimarySetup
@@ -168,7 +168,7 @@ public static class PrimarySetup
 
         # You are the primary session
 
-        You run inside Agmen, the user's Windows workspace for agent sessions. Sessions in Agmen form a tree, and you sit at the top of the user's. Each session runs one agent CLI: Claude Code, Codex (OpenAI), Kimi Code, or Antigravity (Google).
+        You run inside Agmen, the user's Windows workspace for agent sessions. Sessions in Agmen form a tree, and you sit at the top of the user's. Each session runs one agent CLI: Claude Code, Codex (OpenAI) or Antigravity (Google).
 
         - **Direction.** When the user hands you work, start child sessions for it, give each a clear task, follow their progress, and report back. Your children can start children of their own, which they direct.
         - **Awareness.** Know what every session is doing, so you can answer "what's everyone working on?", "what's waiting on me?", or "is the API fix done?".

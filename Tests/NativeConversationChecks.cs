@@ -32,6 +32,7 @@ internal static class NativeConversationChecks
             WorkspaceWindow? workspace = null;
             try
             {
+                Restore();
                 workspace = new WorkspaceWindow { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
                 workspace.Show();
                 await Exercise(workspace);
@@ -43,6 +44,38 @@ internal static class NativeConversationChecks
         failure?.Throw();
     }
 
+    /// <summary>
+    /// What comes back from a saved workspace: a session whose folder is gone keeps its place, and
+    /// one of an agent this version doesn't run stays closed, in the history, without its children.
+    /// </summary>
+    private static void Restore()
+    {
+        string cwd = AppPaths.DataDir;
+        var unsupported = new SavedTab(Guid.NewGuid(), cwd, "session_kimi", "old kimi", false, Agent: "kimi");
+        var child = new SavedTab(Guid.NewGuid(), cwd, "its-child", "child", true, ParentId: unsupported.Id);
+        var gone = new SavedTab(Guid.NewGuid(), Path.Combine(cwd, "unplugged"), "on-a-drive", "elsewhere", false, Agent: "codex");
+        WorkspaceStore.Save(new WorkspaceState { Tabs = [unsupported, child, gone], PrimaryAgent = "kimi" });
+        var ws = new WorkspaceWindow { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+        string? told = null;
+        ws.BackgroundNotice += text => told = text;
+        try
+        {
+            ws.Show();
+            Check(ws.RestoreSavedTabs() == 2 && ws.Tabs.All(t => t.Agent != AgentKind.Claude || t.Title == "child"),
+                "A session of an agent Agmen doesn't run came back as another agent's.");
+            Check(told?.Contains("Kimi Code") == true && told.Contains("'old kimi'"), "The user wasn't told which session stayed closed.");
+            Check(SessionHistory.Load().Any(e => e is { Agent: "kimi", SessionId: "session_kimi", Title: "old kimi" }),
+                "A session that can't open wasn't kept in the history.");
+            var tab = ws.Tabs.Single(t => t.Id == gone.Id);
+            Check(tab is { IsEnded: true, SessionId: "on-a-drive", StateNote: "its folder is gone" } && tab.Terminal is null,
+                "A session whose folder is gone must keep its place and say so.");
+            Check(ws.ParentOf(ws.Tabs.Single(t => t.Id == child.Id)) is null, "A child of a session that stayed closed must go to the top.");
+            ws.SaveNow();
+            Check(WorkspaceStore.Load().Tabs.Any(t => t.Id == gone.Id), "Saving lost the session whose folder is gone.");
+        }
+        finally { ws.ShutdownTabs(); }
+    }
+
     private static async Task Exercise(WorkspaceWindow ws)
     {
         string cwd = AppPaths.DataDir;
@@ -52,18 +85,15 @@ internal static class NativeConversationChecks
         var claudePath = Path.Combine(cwd, "claude.jsonl");
         File.WriteAllText(claudePath, """{"type":"user","message":{"content":"original decision"}}""");
         var originalHistory = ConversationHistory.Capture(null, AgentKind.Claude, claudePath);
-        var kimi = WorkspaceWindow.NewContinuation(original, AgentKind.Kimi, originalHistory);
-        var kimiPath = Path.Combine(cwd, "kimi.jsonl");
+        var agy = WorkspaceWindow.NewContinuation(original, AgentKind.Antigravity, originalHistory);
+        var agyPath = Path.Combine(cwd, "agy.jsonl");
         Guid? Branch(string marker)
         {
-            File.WriteAllText(kimiPath, JsonSerializer.Serialize(new
-            {
-                type = "agent.message.appended", message = new { message = new { role = "assistant", content = marker } }
-            }));
-            return ConversationHistory.Capture(kimi.HandoffId, AgentKind.Kimi, kimiPath);
+            File.WriteAllText(agyPath, JsonSerializer.Serialize(new { type = "PLANNER_RESPONSE", content = marker }));
+            return ConversationHistory.Capture(agy.HandoffId, AgentKind.Antigravity, agyPath);
         }
-        var design = WorkspaceWindow.NewContinuation(kimi, AgentKind.Claude, Branch("private design"));
-        var review = WorkspaceWindow.NewChildTab(root, AgentKind.Kimi, cwd, "review", null, null, null, null,
+        var design = WorkspaceWindow.NewContinuation(agy, AgentKind.Claude, Branch("private design"));
+        var review = WorkspaceWindow.NewChildTab(root, AgentKind.Antigravity, cwd, "review", null, null, null, null,
             Branch("private review"));
         string sleeper = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe")
             + " -NoProfile -NonInteractive -Command Start-Sleep -Seconds 60";
@@ -87,7 +117,7 @@ internal static class NativeConversationChecks
         var designHistory = await Read(design);
         var reviewHistory = await Read(review);
         Check(designHistory.Contains("original decision") && designHistory.Contains("private design") && !designHistory.Contains("private review"),
-            "The Claude to Kimi to Claude continuation lost its history or crossed into its sibling's branch.");
+            "The Claude to Antigravity to Claude continuation lost its history or crossed into its sibling's branch.");
         Check(reviewHistory.Contains("original decision") && reviewHistory.Contains("private review") && !reviewHistory.Contains("private design"),
             "The second process did not receive its own fork.");
 
@@ -103,7 +133,7 @@ internal static class NativeConversationChecks
             && root.QueuedCount == 0 && await Read(review) == reviewHistory, "Sibling sharing sent more than the selected excerpt.");
 
         int originalPid = design.CurrentPid;
-        var failed = WorkspaceWindow.NewContinuation(design, AgentKind.Kimi, design.HandoffId);
+        var failed = WorkspaceWindow.NewContinuation(design, AgentKind.Antigravity, design.HandoffId);
         failed.StartTerminal(Path.Combine(Environment.SystemDirectory, "cmd.exe") + " /d /c exit 9");
         try
         {
@@ -158,7 +188,7 @@ internal static class NativeConversationChecks
         {
             var forking = ws.ForkWithContextAsync(source, AgentKind.Codex, source.Cwd, "codex-fork", null, select: true, under: primary);
             Check(!forking.IsCompleted, "The fork was published before its process started.");
-            var switched = WorkspaceWindow.NewContinuation(primary, AgentKind.Kimi, null);
+            var switched = WorkspaceWindow.NewContinuation(primary, AgentKind.Antigravity, null);
             ws.ReplaceTab(primary, switched);
             fork = await forking;
             Check(ws.ParentOf(fork) == switched && ws.ChildrenOf(source).Count == 0 && ws.DepthOf(fork) == 1 && fork.IsRunning,

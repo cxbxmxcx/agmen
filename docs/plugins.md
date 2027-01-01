@@ -3,7 +3,7 @@
 A workspace plugin turns an Agmen workspace into a set-up for one kind of project. It gives the workspace:
 
 - **roles** for child sessions, each with its own instructions and skills;
-- **skills** that Agmen hands to each session through its own tools, so the same plugin works with Claude Code, Codex, Kimi Code and Antigravity and changes none of their settings;
+- **skills** that Agmen hands to each session through its own tools, so the same plugin works with Claude Code, Codex and Antigravity and changes none of their settings;
 - **a workflow**: stages the primary moves through, some of which wait for your approval. The **Workflow tab** shows the run as a board, with one column per session and one row per stage.
 
 A workspace runs one plugin at a time, and each workspace has its own plugins. Adding a plugin to one workspace doesn't add it to the others.
@@ -81,7 +81,7 @@ Only `agmen-plugin.json` and the files it names have fixed places. A plugin can 
 | `roles[].id` | Lowercase letters, digits and dashes; not `primary`. The primary passes it as `role` to `spawn_child`. |
 | `roles[].instructions` | A file in the plugin folder. Agmen puts it at the top of the child's first message. A front matter block is dropped, so a Claude Code agent file (`agents/<name>.md`) works as it is. |
 | `roles[].skills` | The skills a child in this role can list and read. |
-| `roles[].agents` | Optional: the agents that suit the role (`claude`, `codex`, `kimi`, `antigravity`). Empty means any. |
+| `roles[].agents` | Optional: the agents that suit the role (`claude`, `codex`, `antigravity`). Empty means any. `kimi`, which Agmen ran through version 0.5.2, is skipped. |
 | `workflow.stages[]` | At least one, in order. A run starts at the first. |
 | `stages[].role` | Optional. A stage with a role is that role's work, and Agmen tells the primary once every session in that role has reported the stage done or failed. A stage without a role is the primary's. |
 | `stages[].gate` | Optional. The stage is work that ends with your approval; the text says what you approve. When the primary reports the stage done (or the last session in its role does), Agmen asks you in the Workflow tab, and the run can't move past the stage until you approve. |

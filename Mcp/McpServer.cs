@@ -92,8 +92,8 @@ public static class McpServer
     }
 
     /// <summary>
-    /// Which session this server serves. Kimi and Antigravity read the server from their global
-    /// config, so it also starts in their sessions outside Agmen; with no Agmen above it in the
+    /// Which session this server serves. Antigravity reads the server from its global config, so
+    /// it also starts in Antigravity's sessions outside Agmen; with no Agmen above it in the
     /// process tree it is "none" at once, and offers no tools.
     /// </summary>
     private static (string, McpTools.Features) AskRole(bool hosted, JsonNode? client)

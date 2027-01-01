@@ -28,9 +28,8 @@ public sealed record InstructionFile(string Path, string Kind, long Chars, bool?
 /// <summary>
 /// What a session's own files say about it: its system prompt, its tools, its instruction files,
 /// how full its context is and what fills it, and every record of its conversation. Read from
-/// the transcript each agent keeps (Claude Code's JSONL, Codex's rollout, Kimi Code's
-/// wire.jsonl, Antigravity's transcript.jsonl) and, for what a transcript leaves out, from the
-/// agent's own config and caches.
+/// the transcript each agent keeps (Claude Code's JSONL, Codex's rollout, Antigravity's
+/// transcript.jsonl) and, for what a transcript leaves out, from the agent's own config and caches.
 /// </summary>
 public sealed class SessionInspection
 {
@@ -57,7 +56,6 @@ public sealed class SessionInspection
     public string? ToolsNote { get; set; }
     /// <summary>Tools the agent knows by name only and loads when the model asks for them (Claude Code's deferred tools).</summary>
     public SortedSet<string> Deferred { get; } = new(StringComparer.Ordinal);
-    public List<(string Server, string Problem)> FailedServers { get; } = new();
     public string? Skills { get; set; }
     /// <summary>Instruction files the transcript names as loaded.</summary>
     public HashSet<string> LoadedFiles { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -130,7 +128,6 @@ public sealed class SessionInspection
                 {
                     case AgentKind.Claude: Claude(r, claudeMessages); break;
                     case AgentKind.Codex: Codex(r); break;
-                    case AgentKind.Kimi: Kimi(r); break;
                     case AgentKind.Antigravity: Antigravity(r); break;
                 }
             }
@@ -398,102 +395,6 @@ public sealed class SessionInspection
         }
     }
 
-    // ---- Kimi Code
-
-    private void Kimi(JsonElement r)
-    {
-        DateTimeOffset? at = r.TryGetProperty("time", out var t) && t.ValueKind == JsonValueKind.Number && t.TryGetInt64(out var ms) ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
-        if (Started is null && at is not null) Started = at;
-        // Only the main agent's records: a subagent keeps its own context.
-        if (Str(r, "agentId") is { } agentId && agentId != "main") return;
-        switch (Str(r, "type"))
-        {
-            case "profile.bind":
-                SystemPrompt = Str(r, "systemPrompt") ?? SystemPrompt;
-                Model = Str(r, "modelAlias") ?? Model;
-                Effort = Str(r, "thinkingEffort") ?? Effort;
-                return;
-            case "permission.set_mode":
-                Mode = Str(r, "mode") ?? Mode;
-                return;
-            case "llm.tools_snapshot" when r.TryGetProperty("tools", out var tools) && tools.ValueKind == JsonValueKind.Array:
-                Tools.Clear();
-                foreach (var tool in tools.EnumerateArray())
-                    if (Str(tool, "name") is { } name) Tools.Add(new InspectTool(name, GroupOf(name), tool.GetRawText().Length, FirstLine(Str(tool, "description"))));
-                return;
-            case "mcp.server_failed":
-                if (Str(r, "serverName") is { } server) FailedServers.Add((server, FirstLine(Str(r, "error"))));
-                return;
-            case "changeNotifier.snapshot" when r.TryGetProperty("agentsMdFiles", out var files) && files.ValueKind == JsonValueKind.Object:
-                foreach (var f in files.EnumerateObject()) LoadedFiles.Add(f.Name);
-                return;
-            case "usage.record" when r.TryGetProperty("usage", out var u):
-                long context = Long(u, "inputOther") + Long(u, "inputCacheRead") + Long(u, "inputCacheCreation");
-                if (context > 0) Usage.Add(new InspectUsage(at, context, Long(u, "output")));
-                return;
-            case "context.compacted" or "context.compact" or "compaction.completed":
-                Compact();
-                return;
-            case "turn.prompt":
-                Turns++;
-                return;
-            // Older versions record whole messages; newer ones the context as it is built.
-            case "agent.message.appended" when r.TryGetProperty("message", out var outer) && outer.TryGetProperty("message", out var m):
-                _kimiMessages = true;
-                KimiMessage(m, at, Entries);
-                return;
-            case "context.append_message" when r.TryGetProperty("message", out var m):
-                KimiMessage(m, at, _kimiContext);
-                return;
-            case "context.append_loop_event" when r.TryGetProperty("event", out var e):
-                KimiEvent(e, at);
-                return;
-        }
-    }
-
-    private bool _kimiMessages;
-    private readonly List<InspectEntry> _kimiContext = new();
-
-    private void KimiEvent(JsonElement e, DateTimeOffset? at)
-    {
-        switch (Str(e, "type"))
-        {
-            case "content.part" when e.TryGetProperty("part", out var part):
-                if (Str(part, "type") == "think" && Str(part, "think") is { Length: > 0 } think) Add(EntryKind.Thinking, at, null, think, into: _kimiContext);
-                else if (Str(part, "type") == "text" && Str(part, "text") is { Length: > 0 } text) Add(EntryKind.Assistant, at, null, text, into: _kimiContext);
-                break;
-            case "tool.call":
-                Add(EntryKind.ToolCall, at, Str(e, "name"), e.TryGetProperty("args", out var args) ? args.GetRawText() : "", into: _kimiContext);
-                break;
-            case "tool.result" when e.TryGetProperty("result", out var result):
-                var output = Str(result, "output") ?? (result.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.Array
-                    ? string.Join("\n", c.EnumerateArray().Select(x => Str(x, "text") ?? $"[{Str(x, "type")}]")) : result.GetRawText());
-                Add(EntryKind.ToolResult, at, null, output, Images(output), _kimiContext);
-                break;
-        }
-    }
-
-    private void KimiMessage(JsonElement m, DateTimeOffset? at, List<InspectEntry> into)
-    {
-        var role = Str(m, "role");
-        if (m.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
-            foreach (var b in content.EnumerateArray())
-                switch (role, Str(b, "type"))
-                {
-                    case ("user", "text"): Add(EntryKind.User, at, null, Str(b, "text") ?? "", into: into); break;
-                    case ("assistant", "text"): Add(EntryKind.Assistant, at, null, Str(b, "text") ?? "", into: into); break;
-                    case ("assistant", "think"):
-                        if (Str(b, "think") is { Length: > 0 } think) Add(EntryKind.Thinking, at, null, think, into: into);
-                        break;
-                    case ("tool", "text"): Add(EntryKind.ToolResult, at, null, Str(b, "text") ?? "", into: into); break;
-                    case ("system", "text"): Add(EntryKind.Added, at, "system", Str(b, "text") ?? "", into: into); break;
-                    case ("user" or "tool", _): Add(EntryKind.User, at, Str(b, "type"), $"[{Str(b, "type")}]", 1, into); break;
-                }
-        if (m.TryGetProperty("toolCalls", out var calls) && calls.ValueKind == JsonValueKind.Array)
-            foreach (var call in calls.EnumerateArray())
-                Add(EntryKind.ToolCall, at, Str(call, "name"), Str(call, "arguments") ?? "", into: into);
-    }
-
     // ---- Antigravity
 
     private static readonly Regex UserRequest = new(@"<USER_REQUEST>\s*([\s\S]*?)\s*</USER_REQUEST>", RegexOptions.Compiled);
@@ -608,10 +509,6 @@ public sealed class SessionInspection
                     if (list.Count == before) Add(Path.Combine(dir, "AGENTS.md"), "Project");
                 }
                 break;
-            case AgentKind.Kimi:
-                Add(Path.Combine(home, ".kimi-code", "AGENTS.md"), "Yours, for every project");
-                foreach (var dir in folders) Add(Path.Combine(dir, "AGENTS.md"), "Project");
-                break;
             case AgentKind.Antigravity:
                 Add(Path.Combine(home, ".gemini", "GEMINI.md"), "Yours, for every project");
                 foreach (var dir in folders)
@@ -626,7 +523,7 @@ public sealed class SessionInspection
 
     /// <summary>
     /// The folders from the repository root (or for Claude Code, the drive root) down to the
-    /// session's folder. Codex, Kimi Code and Antigravity stop at the repository root.
+    /// session's folder. Codex and Antigravity stop at the repository root.
     /// </summary>
     internal static List<string> FoldersDown(string cwd, bool fromDrive)
     {
@@ -681,8 +578,6 @@ public sealed class SessionInspection
     /// <summary>Finish after reading: Codex's opening developer messages join its system prompt.</summary>
     internal SessionInspection Done()
     {
-        if (Agent == AgentKind.Kimi && !_kimiMessages) Entries.AddRange(_kimiContext);
-        _kimiContext.Clear();
         if (Agent == AgentKind.Codex && _developer.Length > 0)
         {
             var developer = _developer.ToString().TrimEnd();
@@ -722,11 +617,11 @@ public sealed class SessionInspection
         InContextFrom = Entries.Count;
     }
 
-    private void Add(EntryKind kind, DateTimeOffset? at, string? name, string text, int images = 0, List<InspectEntry>? into = null)
+    private void Add(EntryKind kind, DateTimeOffset? at, string? name, string text, int images = 0)
     {
         long counted = text.Length - images * "[image]".Length + images * (long)ImageChars;
         if (kind == EntryKind.ToolResult) counted = Math.Min(counted, OutputLimit + images * (long)ImageChars);
-        (into ?? Entries).Add(new InspectEntry(kind, at, name, text.Length, Math.Max(0, counted), Keep(text)));
+        Entries.Add(new InspectEntry(kind, at, name, text.Length, Math.Max(0, counted), Keep(text)));
     }
 
     private static int Images(string text)

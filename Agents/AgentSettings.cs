@@ -65,7 +65,7 @@ public static class AgentSettings
 
     /// <summary>
     /// A model name safe to put on a command line: letters, digits and . _ : / @ + - [ ], as in
-    /// opus[1m] or kimi-code/k3.1-pro.
+    /// opus[1m] or gpt-6.1-sol.
     /// </summary>
     public static bool IsValidModel(string? model) => model is not null && ModelName.IsMatch(model);
 
@@ -91,11 +91,6 @@ public static class AgentSettings
             new("never", "Never ask, in the workspace sandbox"),
             new("full-access", "Never ask, with no sandbox"),
         },
-        AgentKind.Kimi => new PermissionMode[]
-        {
-            new("yolo", "Ask only for risky actions"),
-            new("auto", "Never ask"),
-        },
         _ => new PermissionMode[]
         {
             new("accept-edits", "Accept file edits, ask for the rest"),
@@ -117,7 +112,6 @@ public static class AgentSettings
             {
                 AgentKind.Claude => new[] { "fable", "opus", "sonnet", "haiku" },
                 AgentKind.Codex => CodexModels(),
-                AgentKind.Kimi => KimiModels(),
                 _ => _antigravityModels ?? Array.Empty<string>(),
             };
         }
@@ -135,15 +129,6 @@ public static class AgentSettings
             .Where(m => m.TryGetProperty("visibility", out var v) && v.ValueKind == JsonValueKind.String && v.GetString() == "list")
             .Select(m => m.TryGetProperty("slug", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null)
             .OfType<string>().ToList();
-    }
-
-    /// <summary>The model aliases Kimi Code has set up, from the [models."…"] tables of its config.toml.</summary>
-    private static IReadOnlyList<string> KimiModels()
-    {
-        var file = Path.Combine(Home, ".kimi-code", "config.toml");
-        if (!File.Exists(file)) return Array.Empty<string>();
-        return File.ReadLines(file).Select(l => Regex.Match(l.Trim(), @"^\[models\.""([^""]+)""\]$"))
-            .Where(m => m.Success).Select(m => m.Groups[1].Value).ToList();
     }
 
     /// <summary>Ask agy for its models, once per run of Agmen. It fetches them, so this takes a few seconds.</summary>
@@ -173,7 +158,7 @@ public static class AgentSettings
 
     /// <summary>
     /// The settings an agent's command line may carry: a hand-edited agents.json can't put
-    /// anything else there, and the Kimi command line goes through cmd.
+    /// anything else there.
     /// </summary>
     public static AgentLaunch Checked(AgentKind agent, AgentLaunch launch) => new(
         IsValidModel(launch.Model) ? launch.Model : null,
@@ -209,16 +194,6 @@ public static class AgentSettings
                 break;
         }
     }
-
-    /// <summary>Kimi Code takes its effort only from KIMI_MODEL_THINKING_EFFORT; see <see cref="KimiEffortVariable"/>.</summary>
-    public static IEnumerable<string> KimiArgs(AgentLaunch launch)
-    {
-        launch = Checked(AgentKind.Kimi, launch);
-        if (launch.Model is { } model) { yield return "-m"; yield return model; }
-        if (launch.Permissions is "yolo" or "auto") yield return "--" + launch.Permissions;
-    }
-
-    public const string KimiEffortVariable = "KIMI_MODEL_THINKING_EFFORT";
 
     public static IEnumerable<string> AntigravityArgs(AgentLaunch launch)
     {

@@ -39,7 +39,7 @@ internal static class PromptInputChecks
         Expect(null, "nothing on the screen");
 
         var empty = Box(">" + Nbsp).Split('\n');
-        foreach (var agent in new[] { AgentKind.Codex, AgentKind.Kimi, AgentKind.Antigravity })
+        foreach (var agent in new[] { AgentKind.Codex, AgentKind.Antigravity })
             Check(PromptInput.IsEmpty(agent, empty) is null, $"{agent}'s screen isn't read as Claude Code's");
     }
 

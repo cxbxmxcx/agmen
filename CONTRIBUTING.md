@@ -7,7 +7,7 @@ Thanks for helping. Agmen is a small WPF app with one maintainer, so the most us
 Open an [issue](https://github.com/cxbxmxcx/agmen/issues/new/choose) and include:
 
 - your Agmen version, from the file properties of `Agmen.exe` or the first line of a run in the log;
-- the agent and its version, such as `claude --version`, `codex --version`, `kimi --version` or `agy --version`;
+- the agent and its version, such as `claude --version`, `codex --version` or `agy --version`;
 - what you did, what you expected and what happened;
 - the lines of `%APPDATA%\Agmen\agmen.log` from around that time.
 
@@ -31,7 +31,7 @@ A Debug build is a separate **dev** copy. It keeps its data in `%APPDATA%\Agmen-
 Two things to know:
 
 - **A running copy locks its build output.** If you use the dev copy for real work, build your changes somewhere else: `dotnet build --artifacts-path ..\agmen-build`.
-- **Kimi Code and Antigravity point at one copy at a time.** Their global config holds the path of the Agmen that connected them. **Connect** in a second copy moves them to it, and the sessions in the first copy lose Agmen's tools until you Connect there again.
+- **Antigravity points at one copy at a time.** Its global config holds the path of the Agmen that connected it. **Connect** in a second copy moves it there, and Antigravity sessions in the first copy lose Agmen's tools until you Connect there again.
 
 To try a release build, run `.\publish.ps1`. It writes the portable app, zip and offline `out\Agmen-Setup-x64.exe` installer. Use `-NoZip` for a folder-only build.
 
@@ -57,6 +57,6 @@ To test without touching your own tabs, set `AGMEN_INSTANCE` to a name of your c
 - Run the checks with `dotnet run --project Tests/Agmen.Tests.csproj -c Release -- --native`. The Build workflow runs them without `--native`. They don't start any agent CLI, so also run the app and try the change with a real session. If you touch an agent's profile, say which version of that CLI you ran.
 - Update `README.md` when behavior a user can see changes.
 
-**Changes to another program's config need extra care.** Connect writes to Kimi Code's and Antigravity's global config. Anything it adds must be shown in the Connect preview, be removed by Disconnect, and do nothing in sessions outside Agmen.
+**Changes to another program's config need extra care.** Connect writes to Antigravity's global config. Anything it adds must be shown in the Connect preview, be removed by Disconnect, and do nothing in sessions outside Agmen.
 
 By contributing, you agree that your contribution is licensed under the [MIT license](LICENSE).

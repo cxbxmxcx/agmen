@@ -4,9 +4,11 @@
 
 Agmen is a personal Windows workspace for running agent CLIs side by side and directing them from one place. It grows out of an earlier app that hosted Claude Code sessions as tabs and let one primary session direct the others. Agmen keeps that core and adds two things: other agent CLIs, and a tree of sessions instead of one flat list.
 
+Kimi Code was one of the agents through version 0.5.2. What this document says about it is kept as a record.
+
 ## Decisions
 
-- **Agents.** Claude Code, Codex, Kimi Code and Antigravity CLI (`agy`). Third-party guides report that Antigravity replaced the hosted Gemini CLI for personal Google accounts in June 2026. The Gemini CLI can be added later as another profile.
+- **Agents.** Claude Code, Codex and Antigravity CLI (`agy`). Third-party guides report that Antigravity replaced the hosted Gemini CLI for personal Google accounts in June 2026. Another CLI can be added later as another profile, when people ask for it.
 - **Tree.** Any session can be a parent or a child. Names for each position:
   - **orchestrator**: a session with children;
   - **primary**: the orchestrator at the top;
@@ -25,7 +27,7 @@ Agmen is a personal Windows workspace for running agent CLIs side by side and di
 
 ## How sessions talk
 
-Every session gets Agmen's tools over MCP, which all four CLIs support. A child calls `message_parent`. A parent calls `spawn_child`, `message_child`, `read_child` and `list_children`.
+Every session gets Agmen's tools over MCP, which all these CLIs support. A child calls `message_parent`. A parent calls `spawn_child`, `message_child`, `read_child` and `list_children`.
 
 Agmen delivers a message by typing it into the receiving session's terminal when that session is free and you have nothing half-typed there. This works for any CLI.
 

@@ -2,7 +2,6 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -167,12 +166,11 @@ public partial class WorkspaceWindow
         foreach (var saved in note.Tabs ?? [])
         {
             if (_tabs.Any(t => t.Id == saved.Id)) continue;
-            if (!Directory.Exists(saved.Cwd))
+            if (TabFromSaved(saved with { IsPrimary = false }) is not { } tab)
             {
-                Notice($"'{saved.Title}' couldn't come over: its folder {saved.Cwd} is gone.");
+                SetAside([saved]);
                 continue;
             }
-            var tab = TabFromSaved(saved with { IsPrimary = false });
             if (tab.Agent == AgentKind.Claude && saved.SessionId is null) tab.LaunchName = saved.Title;
             if (tab.ParentId is { } parent && _tabs.All(t => t.Id != parent)) tab.ParentId = null;
             _tabs.Add(tab);

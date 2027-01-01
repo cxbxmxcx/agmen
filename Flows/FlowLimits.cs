@@ -5,8 +5,8 @@ using Agmen.Agents;
 namespace Agmen.Flows;
 
 /// <summary>
-/// A step's tool settings as each agent's command line. Claude Code and Codex enforce them. Kimi
-/// Code and Antigravity have no switch for one session, so there they are only instructions,
+/// A step's tool settings as each agent's command line. Claude Code and Codex enforce them.
+/// Antigravity has no switch for one session, so there they are only instructions,
 /// except for starting sessions, which Agmen itself refuses.
 /// </summary>
 internal static class FlowLimits

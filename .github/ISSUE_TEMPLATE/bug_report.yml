@@ -17,7 +17,6 @@ body:
       options:
         - Claude Code
         - Codex
-        - Kimi Code
         - Antigravity
         - None in particular
     validations:
@@ -27,7 +26,7 @@ body:
     attributes:
       label: Versions
       description: Agmen's version, and the agent's, such as the output of `claude --version` or `codex --version`.
-      placeholder: Agmen 0.1.0, Claude Code 2.1.329
+      placeholder: Agmen 0.6.0, Claude Code 2.1.358
     validations:
       required: true
   - type: input

@@ -69,15 +69,6 @@ internal static class HistoryChecks
             Expect(codex.Contains("mcp__agmen__read_handoff") && !codex.Contains("REPEATED"), "handoff page recursively copied");
 
             File.WriteAllText(native, """
-                {"type":"agent.message.appended","message":{"message":{"role":"user","content":[{"type":"text","text":"kimi prompt"}]}}}
-                {"type":"agent.message.appended","message":{"message":{"role":"assistant","content":[{"type":"think","think":"PRIVATE"},{"type":"text","text":"kimi reply"}],"toolCalls":[{"name":"Shell","id":"k1","arguments":"list items"}]}}}
-                {"type":"agent.message.appended","message":{"message":{"role":"tool","toolCallId":"k1","content":[{"type":"text","text":"kimi result"},{"type":"image_url","imageUrl":"PRIVATE"}]}}}
-                """);
-            var kimi = All(ConversationHistory.Capture(null, AgentKind.Kimi, native));
-            Contains(kimi, "kimi prompt", "kimi reply", "Shell", "k1", "list items", "kimi result", "[image]");
-            Expect(!kimi.Contains("PRIVATE"), "Kimi private data exposed");
-
-            File.WriteAllText(native, """
                 {"type":"USER_INPUT","content":"<USER_REQUEST>agy prompt</USER_REQUEST><ADDITIONAL_METADATA>PRIVATE</ADDITIONAL_METADATA>"}
                 {"type":"PLANNER_RESPONSE","thinking":"PRIVATE","content":"agy reply","tool_calls":[{"name":"read","args":{"AbsolutePath":"path.md"}}]}
                 {"type":"GENERIC","source":"MODEL","content":"agy result"}

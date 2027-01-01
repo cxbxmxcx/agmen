@@ -49,7 +49,7 @@ param(
     [switch]$Quiet,
     # The agent the demo's primary session runs as. 'none' starts with no primary, so the star
     # button asks which agent should run it.
-    [ValidateSet('claude', 'codex', 'kimi', 'antigravity', 'none')]
+    [ValidateSet('claude', 'codex', 'antigravity', 'none')]
     [string]$PrimaryAgent = 'claude'
 )
 

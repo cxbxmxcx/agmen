@@ -21,7 +21,7 @@
     <!-- The UI is English-only; skip the framework's translated resources (13 folders) in builds and releases. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <Product>Agmen</Product>
-    <Description>A Windows workspace that runs Claude Code, Codex, Kimi Code and Antigravity sessions as a tree of tabs.</Description>
+    <Description>A Windows workspace that runs Claude Code, Codex and Antigravity sessions as a tree of tabs.</Description>
     <RepositoryUrl>https://github.com/cxbxmxcx/agmen</RepositoryUrl>
     <!-- publish.ps1 builds into out\, inside this folder; keep its generated code out of the next build. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);out/**;publish/**;Tests/**</DefaultItemExcludes>

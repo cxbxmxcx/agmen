@@ -19,16 +19,16 @@ internal static class PersistenceChecks
             throw new Exception("Existing workspaces must open without a handoff.");
 
         Guid history = Guid.NewGuid();
-        var continuation = old with { HandoffId = history, Agent = "kimi", SessionId = null };
+        var continuation = old with { HandoffId = history, Agent = "antigravity", SessionId = null };
         var child = new SavedTab(Guid.NewGuid(), cwd, null, "fork", true, ParentId: id, HandoffId: history);
         state.Tabs = [continuation, child];
-        state.PrimaryHandoffs = new() { ["kimi"] = history };
+        state.PrimaryHandoffs = new() { ["antigravity"] = history };
         WorkspaceStore.Save(state);
         var restored = WorkspaceStore.Load();
-        if (!restored.Tabs.SequenceEqual(state.Tabs) || restored.PrimaryHandoffs?["kimi"] != history)
+        if (!restored.Tabs.SequenceEqual(state.Tabs) || restored.PrimaryHandoffs?["antigravity"] != history)
             throw new Exception("Workspace restore lost a handoff or its place in the tree.");
 
-        var closed = new HistoryEntry(id, "kimi", cwd, "", "continuation", DateTimeOffset.Now, HandoffId: history);
+        var closed = new HistoryEntry(id, "antigravity", cwd, "", "continuation", DateTimeOffset.Now, HandoffId: history);
         var alternate = closed with { TabId = child.Id, ParentId = id };
         SessionHistory.Record([closed, alternate]);
         var reopened = SessionHistory.Load();
@@ -39,7 +39,7 @@ internal static class PersistenceChecks
         if (!SessionHistory.Load().SequenceEqual([alternate])) throw new Exception("Reopening one tab removed another handoff.");
 
         var owner = new HostedTab(cwd, null);
-        var branch = new HostedTab(cwd, "native-kimi", agent: AgentKind.Kimi) { ParentId = owner.Id, HandoffId = history };
+        var branch = new HostedTab(cwd, "native-agy", agent: AgentKind.Antigravity) { ParentId = owner.Id, HandoffId = history };
         restored.RememberNativeHandoff(branch);
         WorkspaceStore.Save(restored);
         var later = WorkspaceStore.Load();

@@ -66,6 +66,7 @@ internal static class Program
             ("routing", null, WorkspaceRoutingChecks.Run),
             ("codex-identity", null, CodexIdentityChecks.Run),
             ("codex-state", null, CodexStateChecks.Run),
+            ("retired-agents", null, RetiredAgentChecks.Run),
             ("terminal", "--native", RedirectedTerminalChecks.Run),
             ("terminal-codex", "--native", RedirectedTerminalChecks.RunCodexState),
             ("terminal-readers", "--native", TerminalReaderChecks.Run),

@@ -12,7 +12,7 @@ public static class McpTools
 {
     public const string PrimaryInstructions =
         "You are the primary session in Agmen, the user's Windows workspace, at the top of their session tree. " +
-        "spawn_child starts child sessions under you, of any agent: Claude Code, Codex, Kimi Code or Antigravity. " +
+        "spawn_child starts child sessions under you, of any agent: Claude Code, Codex or Antigravity. " +
         "Set inherit_context to give a new child a snapshot of your recorded conversation. " +
         "If you switched agents in this tab, read_handoff gives you the history brought over from the previous agents, and search_handoff finds text in it. " +
         "message_child, read_child and list_children direct and follow them; you direct only your own children. " +
@@ -60,7 +60,7 @@ public static class McpTools
     }
 
     private const string Colors = """["bug", "planning", "execution", "ready", "none"]""";
-    private const string Agents = """["claude", "codex", "kimi", "antigravity"]""";
+    private const string Agents = """["claude", "codex", "antigravity"]""";
 
     private const string Field = """
         { "type": "object", "additionalProperties": false, "properties": { "name": { "type": "string" },
@@ -239,18 +239,18 @@ public static class McpTools
       {
         "name": "spawn_child",
         "title": "Start a child session",
-        "description": "Start a new session as your child, in its own Agmen tab under yours: Claude Code, Codex, Kimi Code or Antigravity. Give it its first task in message. It starts in your folder unless you name another, and it reports its result back to you with message_parent; Agmen also tells you when the turn your task starts is over. It runs on the model, effort and permissions the user set for that agent in Agmen, unless you give it a model or effort of its own. Start children only when the user or your parent asks you to, or the task you were given asks for it.",
+        "description": "Start a new session as your child, in its own Agmen tab under yours: Claude Code, Codex or Antigravity. Give it its first task in message. It starts in your folder unless you name another, and it reports its result back to you with message_parent; Agmen also tells you when the turn your task starts is over. It runs on the model, effort and permissions the user set for that agent in Agmen, unless you give it a model or effort of its own. Start children only when the user or your parent asks you to, or the task you were given asks for it.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "agent": { "type": "string", "enum": AGENTS, "description": "The agent CLI to run: claude (Claude Code), codex (OpenAI Codex), kimi (Kimi Code) or antigravity (Google's Antigravity CLI). Default: the same agent as you." },
+            "agent": { "type": "string", "enum": AGENTS, "description": "The agent CLI to run: claude (Claude Code), codex (OpenAI Codex) or antigravity (Google's Antigravity CLI). Default: the same agent as you." },
             "message": { "type": "string", "description": "The child's first task. Make it self-contained: what to do, why, and what done looks like." },
             "name": { "type": "string", "description": "A short name such as api-tests: letters, digits, dots, dashes and underscores. Default: the agent and a number, such as codex-1." },
             "folder": { "type": "string", "description": "The folder to work in. Default: your own folder. list_projects finds local projects." },
             "resume_session_id": { "type": "string", "description": "Resume an earlier conversation of the chosen agent as your child, instead of starting a new one." },
             "inherit_context": { "type": "boolean", "default": false, "description": "Give a fresh child a frozen copy of your recorded conversation, including any history you inherited. The child gets a short handoff and can page through the copy with read_handoff. Choose this option only when the child needs that history. Use it without resume_session_id." },
             "color": { "type": "string", "enum": COLORS, "description": "Color code for its card: bug (red), planning (blue), execution (yellow), ready (green)." },
-            "model": { "type": "string", "description": "A model for the child, such as opus or sonnet for Claude Code, gpt-6.1-sol for Codex, kimi-code/k3.1-pro for Kimi Code, or gemini-4-argon-high for Antigravity. Default: the user's setting for that agent." },
+            "model": { "type": "string", "description": "A model for the child, such as opus or sonnet for Claude Code, gpt-6.1-sol for Codex, or gemini-4-argon-high for Antigravity. Default: the user's setting for that agent." },
             "effort": { "type": "string", "enum": ["low", "medium", "high", "xhigh", "max", "ultra"], "description": "Reasoning effort for the child; ultra is Codex only. Default: the user's setting for that agent." }
           }
         }

@@ -83,7 +83,7 @@ public partial class WorkspaceWindow : Window
 
     public IReadOnlyList<HostedTab> Tabs => _tabs;
     public HostedTab? SelectedTab => TabList.SelectedItem as HostedTab;
-    /// <summary>Follows the sessions of Codex, Kimi Code and Antigravity tabs.</summary>
+    /// <summary>Follows the sessions of Codex and Antigravity tabs.</summary>
     public AgentMonitor Agents { get; } = new();
 
     public bool Notifications
@@ -164,7 +164,7 @@ public partial class WorkspaceWindow : Window
         return tab;
     }
 
-    /// <summary>Resume a Codex, Kimi Code or Antigravity conversation in a new tab.</summary>
+    /// <summary>Resume a Codex or Antigravity conversation in a new tab.</summary>
     public HostedTab? OpenResumed(AgentKind agent, string cwd, string sessionId, bool select = true)
     {
         if (TabFor(agent, sessionId) is { } open)
@@ -270,27 +270,26 @@ public partial class WorkspaceWindow : Window
     /// <summary>
     /// Reopen the tabs from the last run, resuming each conversation. Tabs whose session
     /// the user had exited stay closed until resumed by hand; ones now running elsewhere
-    /// are left alone. Returns how many tabs came back.
+    /// are left alone, and ones whose folder is gone say so. Returns how many tabs came back.
     /// </summary>
     public int RestoreSavedTabs()
     {
         if (_state.Tabs.Count == 0) return 0;
         var live = SessionMonitor.LiveSessionIds();
         int started = 0;
+        var unsupported = new List<SavedTab>();
         foreach (var saved in _state.Tabs)
         {
-            if (!Directory.Exists(saved.Cwd))
+            if (saved.IsPrimary && Primary is not null) continue;   // only ever one primary
+            if (TabFromSaved(saved) is not { } tab)
             {
-                Log.Write($"restore: dropping tab for missing folder {saved.Cwd}");
+                unsupported.Add(saved);
                 continue;
             }
-            if (saved.IsPrimary && Primary is not null) continue;   // only ever one primary
-            var agent = AgentProfiles.Parse(saved.Agent) ?? AgentKind.Claude;
-            var tab = TabFromSaved(saved);
             if (tab.IsPrimary) _tabs.Insert(0, tab);
             else _tabs.Add(tab);
             // Only Claude Code keeps a registry that says whether a conversation is open somewhere else.
-            if (agent == AgentKind.Claude && saved.SessionId is not null && live.Contains(saved.SessionId))
+            if (tab.Agent == AgentKind.Claude && saved.SessionId is not null && live.Contains(saved.SessionId))
                 tab.MarkEnded("open in another window");
             else if (saved.Ended)
                 tab.MarkEnded(null);
@@ -305,13 +304,35 @@ public partial class WorkspaceWindow : Window
         if (selected is not null) Select(selected);
         UpdateChrome();
         Log.Write($"restore: {_tabs.Count} tabs, {started} resuming");
+        SetAside(unsupported);
         return _tabs.Count;
     }
 
-    /// <summary>A session as it was saved, ready to start: in this workspace's last run, or brought from another workspace.</summary>
-    private HostedTab TabFromSaved(SavedTab saved)
+    /// <summary>
+    /// Saved sessions of an agent this version doesn't run, such as Kimi Code after 0.5.2, can't
+    /// open. They go into history.json, and the user is told once: the agent has their conversations.
+    /// </summary>
+    private void SetAside(IReadOnlyCollection<SavedTab> unsupported)
     {
-        var agent = AgentProfiles.Parse(saved.Agent) ?? AgentKind.Claude;
+        if (unsupported.Count == 0) return;
+        SessionHistory.Record(unsupported.Where(t => t.SessionId is not null || t.HandoffId.HasValue)
+            .Select(t => new HistoryEntry(t.Id, t.Agent!, t.Cwd, t.SessionId ?? "", t.Title ?? "", DateTimeOffset.Now,
+                                          t.ParentId, null, t.Category, t.Note, t.HandoffId, t.IsPrimary)).ToList());
+        foreach (var t in unsupported) Log.Write($"restore: this version doesn't run {t.Agent}, so its session {t.SessionId} in {t.Cwd} stays closed");
+        var agents = string.Join(" or ", unsupported.Select(t => AgentProfiles.Retired(t.Agent) ?? t.Agent).Distinct());
+        var names = string.Join(", ", unsupported.Select(t => t.IsPrimary ? "the primary" : $"'{t.Title}'"));
+        var text = $"This version of Agmen doesn't run {agents}, so {names} stayed closed. {agents} still has the conversation{(unsupported.Count == 1 ? "" : "s")}.";
+        Notice(text);
+        BackgroundNotice?.Invoke(text);
+    }
+
+    /// <summary>
+    /// A session as it was saved, ready to start: in this workspace's last run, or brought from
+    /// another workspace. Null when this version doesn't run its agent.
+    /// </summary>
+    private HostedTab? TabFromSaved(SavedTab saved)
+    {
+        if (AgentProfiles.OfSaved(saved.Agent) is not { } agent) return null;
         var tab = saved.IsPrimary
             ? NewPrimaryTab(agent, saved.SessionId, saved.Id)
             : new HostedTab(saved.Cwd, saved.SessionId, saved.Id, saved.Title, TabCategories.Parse(saved.Category), agent: agent);
@@ -354,22 +375,21 @@ public partial class WorkspaceWindow : Window
         ShowWorkspace();
     }
 
-    private readonly HashSet<AgentKind> _connectOffered = new();
+    private bool _connectOffered;
 
     /// <summary>
     /// Open the Connect agents window when an agent that needs it isn't connected, once per run
-    /// of Agmen, so a Kimi or Antigravity session never starts without its tools unnoticed. A
-    /// session loads its tools only when it starts, so this comes before the session does.
+    /// of Agmen, so an Antigravity session never starts without its tools unnoticed. A session
+    /// loads its tools only when it starts, so this comes before the session does.
     /// </summary>
     public void OfferConnect(AgentKind agent)
     {
-        if (!AgentConnect.Connectable.Contains(agent) || _connectOffered.Contains(agent)) return;
-        if (AgentConnect.StateOf(agent) is not (AgentConnect.State.NotConnected or AgentConnect.State.ConnectedElsewhere
+        if (_connectOffered || !AgentConnect.NeededFor(agent)) return;
+        if (AgentConnect.Current is not (AgentConnect.State.NotConnected or AgentConnect.State.ConnectedElsewhere
             or AgentConnect.State.Incomplete)) return;
-        _connectOffered.Add(agent);
+        _connectOffered = true;
         RunConnect($"{AgentProfiles.DisplayName(agent)} isn't connected to Agmen yet, so its sessions can't use "
-                   + "Agmen's tools: they can't start children or report to a parent."
-                   + (agent == AgentKind.Antigravity ? " Its tabs can't show when it's working either." : ""));
+                   + "Agmen's tools: they can't start children or report to a parent. Its tabs can't show when it's working either.");
     }
 
     /// <summary>A menu of the agents to start, for the + button, the tray and a tab's "New session in this folder".</summary>
@@ -406,7 +426,7 @@ public partial class WorkspaceWindow : Window
         return menu;
     }
 
-    /// <summary>The window where the user connects Kimi Code and Antigravity to Agmen.</summary>
+    /// <summary>The window where the user connects Antigravity to Agmen.</summary>
     public void ShowConnect() => RunConnect(null);
 
     /// <summary>The window for each agent's model, effort and permissions, then the restarts that make them count.</summary>
@@ -427,15 +447,13 @@ public partial class WorkspaceWindow : Window
 
     private void RunConnect(string? reason)
     {
-        var before = AgentConnect.Connectable.ToDictionary(a => a, AgentConnect.StateOf);
+        var before = _tabs.Where(t => t.State is TabState.Running or TabState.Starting && AgentConnect.NeededFor(t.Agent)).ToList();
         var window = new ConnectWindow(reason);
         if (IsVisible) window.Owner = this;
         window.ShowDialog();
 
         // A session loads its tools when it starts, so tabs already running need a restart to get them.
-        var stale = _tabs.Where(t => t.State is TabState.Running or TabState.Starting && before.TryGetValue(t.Agent, out var was)
-                                     && was != AgentConnect.State.Connected
-                                     && AgentConnect.StateOf(t.Agent) == AgentConnect.State.Connected).ToList();
+        var stale = before.Where(t => _tabs.Contains(t) && !AgentConnect.NeededFor(t.Agent)).ToList();
         if (stale.Count == 0) return;
         // Connected now, but these sessions started without the tools and keep running that way until restarted.
         foreach (var t in stale)
@@ -468,6 +486,15 @@ public partial class WorkspaceWindow : Window
     private void StartTab(HostedTab tab)
     {
         var watch = Stopwatch.StartNew();
+        // Such as a worktree that was removed, or a drive that isn't plugged in. The session keeps its place for when it's back.
+        if (!tab.IsPrimary && !Directory.Exists(tab.Cwd))
+        {
+            tab.MarkEnded("its folder is gone");
+            Notice($"Can't start '{tab.Title}': its folder is gone: {tab.Cwd}");
+            UpdateChrome();
+            RequestSave();
+            return;
+        }
         tab.ReleaseTerminal();
         try { PrepareAgent(tab); }
         catch (Exception ex)
@@ -483,8 +510,8 @@ public partial class WorkspaceWindow : Window
             }
             if (tab.IsPrimary) Notice("Couldn't prepare the primary session's folder. See the log.");
         }
-        // Kimi Code and Antigravity get Agmen's tools only when connected to this copy. A session
-        // that starts without them says so on its card, however it was started.
+        // Antigravity gets Agmen's tools only when connected to this copy. A session that starts
+        // without them says so on its card, however it was started.
         tab.ToolsMissing = AgentConnect.ToolsMissingReason(tab.Agent);
         if (tab.ToolsMissing is { } missing) Log.Write($"tab {tab.Title}: starting without Agmen's tools: {missing}");
         long prepared = watch.ElapsedMilliseconds;
@@ -715,8 +742,8 @@ public partial class WorkspaceWindow : Window
 
     private string? HandoffTranscript(HostedTab tab)
     {
-        // SessionId here comes from a matched Claude registry entry, an explicit resume,
-        // a turn hook, or Kimi's process lock. A guessed same-folder session cannot set it.
+        // SessionId here comes from a matched Claude registry entry, an explicit resume or a turn
+        // hook. A guessed same-folder session cannot set it.
         var state = Agents.StateOf(tab.Id);
         if (state?.StartedAt != tab.StartedAt || state.Agent != tab.Agent) state = null;
         string? id = state?.SessionId ?? tab.SessionId;
@@ -728,16 +755,9 @@ public partial class WorkspaceWindow : Window
             {
                 AgentKind.Claude => RestoreService.FindTranscriptPath(id, tab.Cwd),
                 AgentKind.Codex => AgentMonitor.FindCodexFile(id),
-                AgentKind.Kimi when AgentMonitor.KimiSessionDir(id) is { } session =>
-                    Path.Combine(session.Dir, "agents", "main", "wire.jsonl"),
                 AgentKind.Antigravity => AgentMonitor.AntigravityTranscript(id),
                 _ => null
             };
-        if (path is null && tab.Agent == AgentKind.Kimi && AgentMonitor.KimiSessionForProcess(tab.Cwd, tab.CurrentPid) is { } owned)
-        {
-            WorkspaceSessions.Current.Claim(AgentKind.Kimi, owned.Id);
-            path = Path.Combine(owned.Dir, "agents", "main", "wire.jsonl");
-        }
         if (path != null && File.Exists(path)) return path;
         if (path == null && id == null && !tab.HasConversationInput && !tab.IsBusy
             && tab.Session?.Info.OutputTokens is not > 0 && state?.TurnsCompleted is not > 0) return null;
@@ -1070,7 +1090,7 @@ public partial class WorkspaceWindow : Window
     /// </summary>
     private void OnPrimaryClick(object sender, RoutedEventArgs e)
     {
-        if (Primary is null && _state.PrimaryAgent is null && AgentProfiles.All.Count(AgentProfiles.IsInstalled) > 1) ShowPrimaryMenu();
+        if (Primary is null && AgentProfiles.Parse(_state.PrimaryAgent) is null && AgentProfiles.All.Count(AgentProfiles.IsInstalled) > 1) ShowPrimaryMenu();
         else OpenPrimary();
     }
 

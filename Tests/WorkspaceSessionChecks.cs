@@ -28,7 +28,7 @@ internal static class WorkspaceSessionChecks
         int owners = 0;
         Parallel.ForEach(new[] { first, second }, scope =>
         {
-            try { scope.Claim(AgentKind.Kimi, race); Interlocked.Increment(ref owners); }
+            try { scope.Claim(AgentKind.Antigravity, race); Interlocked.Increment(ref owners); }
             catch (InvalidOperationException) { }
         });
         if (owners != 1) throw new Exception("Simultaneous launches must agree on the workspace that owns the session.");

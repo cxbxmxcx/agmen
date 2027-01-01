@@ -9,8 +9,8 @@ public sealed record FoundSession(AgentKind Agent, string SessionId, string Cwd,
 
 /// <summary>
 /// Recent sessions of every agent, including ones started outside Agmen, read from each agent's
-/// own records: Claude Code's transcripts, Codex's session files and prompt history, Kimi Code's
-/// session index, and Antigravity's prompt history. Reads files only; call it off the UI thread.
+/// own records: Claude Code's transcripts, Codex's session files and prompt history, and
+/// Antigravity's prompt history. Reads files only; call it off the UI thread.
 /// </summary>
 public static class SessionDiscovery
 {
@@ -23,7 +23,6 @@ public static class SessionDiscovery
         var found = new List<FoundSession>();
         Collect("Claude Code", () => Claude(window), found);
         Collect("Codex", () => Codex(since), found);
-        Collect("Kimi Code", () => Kimi(since), found);
         Collect("Antigravity", () => Antigravity(since), found);
         return found.Where(f => Directory.Exists(f.Cwd)).OrderByDescending(f => f.LastActive).ToList();
     }
@@ -62,26 +61,6 @@ public static class SessionDiscovery
                 if (Str(meta, "source") == "exec" || Str(meta, "id") is not { } id || Str(meta, "cwd") is not { } cwd) continue;
                 list.Add(new FoundSession(AgentKind.Codex, id, cwd, titles.GetValueOrDefault(id) ?? "", file.LastWriteTime));
             }
-        }
-        return list;
-    }
-
-    /// <summary>Kimi: its session index names each session's folder, and the session's state.json its title.</summary>
-    private static List<FoundSession> Kimi(DateTime since)
-    {
-        var list = new List<FoundSession>();
-        foreach (var (id, dir, workDir) in AgentMonitor.KimiIndex())
-        {
-            var state = Path.Combine(dir, "state.json");
-            if (!File.Exists(state)) continue;
-            var last = File.GetLastWriteTime(state);
-            if (last < since) continue;
-            using var doc = JsonDocument.Parse(File.ReadAllText(state));
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) continue;
-            if (root.TryGetProperty("archived", out var archived) && archived.ValueKind == JsonValueKind.True) continue;
-            var title = Str(root, "title") ?? Str(root, "lastPrompt") ?? "";
-            list.Add(new FoundSession(AgentKind.Kimi, id, Path.GetFullPath(workDir), title, last));
         }
         return list;
     }

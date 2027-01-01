@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Agmen.Agents;
@@ -45,7 +44,7 @@ public sealed class FlowNode
     public string Name { get; set; } = "";
     /// <summary>work does a task; gate judges other steps' work, pass or fail; user waits for the user's decision.</summary>
     public string Kind { get; set; } = Work;
-    /// <summary>claude, codex, kimi or antigravity.</summary>
+    /// <summary>claude, codex or antigravity.</summary>
     public string Agent { get; set; } = "claude";
     public string? Model { get; set; }
     public string? Effort { get; set; }
@@ -370,7 +369,7 @@ public sealed class FlowDefinition
             {
                 if (AgentProfiles.Parse(n.Agent) is not { } agent)
                 {
-                    yield return $"{n.Name}: agent is claude, codex, kimi or antigravity, not '{n.Agent}'.";
+                    yield return $"{n.Name}: agent is claude, codex or antigravity, not '{n.Agent}'.";
                     continue;
                 }
                 if (n.Model is not null && !AgentSettings.IsValidModel(n.Model)) yield return $"{n.Name}: '{n.Model}' can't be a model's name.";

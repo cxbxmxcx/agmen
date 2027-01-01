@@ -43,8 +43,8 @@ public partial class WorkspaceWindow
 
     /// <summary>
     /// Start a session under a parent. A first message goes in the way the agent takes it best:
-    /// typed in when Claude Code or Kimi is ready, or on the command line for Codex and
-    /// Antigravity. Either way the parent hears when the turn it starts is over. A model or
+    /// typed in when Claude Code is ready, or on the command line for Codex and Antigravity.
+    /// Either way the parent hears when the turn it starts is over. A model or
     /// effort given here is the child's own; otherwise it runs on the agent's settings.
     /// </summary>
     public HostedTab OpenChild(HostedTab parent, AgentKind agent, string cwd, string name, string? firstMessage,
@@ -85,7 +85,7 @@ public partial class WorkspaceWindow
         }
         if (firstMessage is not null)
         {
-            if (resumeId is null && agent is AgentKind.Codex or AgentKind.Antigravity or AgentKind.Kimi)
+            if (resumeId is null && agent != AgentKind.Claude)
             {
                 tab.InitialPrompt = firstMessage;
                 tab.ReportFirstPromptTo = parent.Id;

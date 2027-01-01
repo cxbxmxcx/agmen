@@ -102,7 +102,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <Button Content="+  New session  &#x25BE;" Style="{StaticResource ToolButton}" Click="OnNewClick"
-                        ToolTip="Start Claude Code, Codex, Kimi Code or Antigravity in a folder. Ctrl+Shift+T starts the agent you picked last."/>
+                        ToolTip="Start Claude Code, Codex or Antigravity in a folder. Ctrl+Shift+T starts the agent you picked last."/>
                 <Button x:Name="PrimaryButton" Grid.Column="1" Content="&#x2605;" Style="{StaticResource ToolButton}"
                         Margin="6,0,0,0" Width="36" Click="OnPrimaryClick" MouseRightButtonUp="OnPrimaryRightClick"
                         Foreground="{StaticResource AccentPrimary}"
@@ -289,7 +289,7 @@
                                        Text="{Binding ActivityText}" FontSize="11" Margin="0,3,0,0"
                                        Foreground="#FFE8C07A" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
 
-                            <!-- A Kimi Code or Antigravity session that started while its agent wasn't connected to this copy -->
+                            <!-- An Antigravity session that started while its agent wasn't connected to this copy -->
                             <TextBlock x:Name="ToolsLine" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2"
                                        Text="No Agmen tools" FontSize="11" FontWeight="SemiBold" Margin="0,3,0,0"
                                        Foreground="#FFFF9F5A" TextTrimming="CharacterEllipsis"

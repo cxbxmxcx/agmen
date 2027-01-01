@@ -31,7 +31,7 @@ public sealed partial class Orchestrator
     }
 
     /// <summary>The role a child is asked to start in, if any.</summary>
-    private static PluginRole? PluginRoleFor(string? text, AgentKind agent)
+    private static PluginRole? PluginRoleFor(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         var plugin = WorkspaceWindow.ActivePlugin

@@ -23,7 +23,7 @@ internal static class HistoryTreeChecks
             Entry("lead", lead, null, now),
             Entry("tests", tests, lead, now.AddMilliseconds(1), "codex"),
             Entry("deep", deep, tests, now.AddMilliseconds(2)),
-            Entry("docs", docs, lead, now.AddMilliseconds(3), "kimi"),
+            Entry("docs", docs, lead, now.AddMilliseconds(3), "antigravity"),
             Entry("spike", spike, lead, now.AddHours(-1)),
         };
         var families = HistoryTree.Build(history, new HashSet<Guid>());
@@ -53,7 +53,7 @@ internal static class HistoryTreeChecks
         Guid tab = Guid.NewGuid(), withTab = Guid.NewGuid(), beforeSwitch = Guid.NewGuid();
         var switched = new List<HistoryEntry>
         {
-            Entry("tab-now", tab, null, now, "kimi"),
+            Entry("tab-now", tab, null, now, "antigravity"),
             Entry("with-tab", withTab, tab, now.AddMilliseconds(1)),
             Entry("tab-before", tab, null, now.AddHours(-2), "claude"),
             Entry("before-switch", beforeSwitch, tab, now.AddHours(-3)),

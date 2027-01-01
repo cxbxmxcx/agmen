@@ -162,11 +162,12 @@ function Stop-RunningCopy {
     Start-Sleep -Seconds 2
 }
 
-# The agents whose global config names this copy's Agmen.exe as their agmen tool server.
+# The agents whose global config names this copy's Agmen.exe as their agmen tool server. Kimi Code's
+# can, from when Agmen ran it, up to version 0.5.2.
 function Get-ConnectedAgents {
     $configs = [ordered]@{
-        'Kimi Code'   = Join-Path $env:USERPROFILE '.kimi-code\mcp.json'
         'Antigravity' = Join-Path $env:USERPROFILE '.gemini\config\mcp_config.json'
+        'Kimi Code'   = Join-Path $env:USERPROFILE '.kimi-code\mcp.json'
     }
     foreach ($name in $configs.Keys) {
         try {
@@ -200,12 +201,12 @@ if (-not $managedHere -and (Test-Path -LiteralPath $InstallDir -PathType Contain
 
 if ($Uninstall) {
     Assert-SafeInstallDir
-    # Connect put this copy's path into Kimi Code's and Antigravity's config. Removing the exe
+    # Connect put this copy's path into the agent's config. Removing the exe
     # first would leave them starting a tool server, and hooks, that no longer exist.
     $connected = @(Get-ConnectedAgents)
     if ($connected.Count -gt 0 -and -not $Force) {
         throw ("$($connected -join ' and ') still point at this copy of Agmen. Open Agmen, choose Connect agents... on the + menu " +
-               "and Disconnect, then uninstall again. Or rerun with -Force to uninstall anyway and clean their config by hand.")
+               "and Disconnect (Remove for Kimi Code), then uninstall again. Or rerun with -Force to uninstall anyway and clean their config by hand.")
     }
     Stop-RunningCopy
     if ($managedHere) {
@@ -229,7 +230,7 @@ if ($Uninstall) {
     Write-Host "Agmen removed. Settings and saved tabs remain in $env:APPDATA\Agmen." -ForegroundColor Green
     if ($connected.Count -gt 0) {
         Write-Warning ("$($connected -join ' and ') still have an agmen entry in their config. Remove it from " +
-                       '~\.kimi-code\mcp.json, or from ~\.gemini\config\mcp_config.json and hooks.json.')
+                       '~\.gemini\config\mcp_config.json and hooks.json, or from ~\.kimi-code\mcp.json.')
     }
     exit 0
 }
@@ -361,7 +362,6 @@ Write-Host "Agmen $installed is installed in $InstallDir" -ForegroundColor Green
 $agents = [ordered]@{
     'Claude Code' = @{ File = 'claude.exe'; Hint = 'https://claude.com/claude-code' }
     'Codex'       = @{ File = 'codex.cmd';  Hint = 'npm install -g @openai/codex' }
-    'Kimi Code'   = @{ File = 'kimi.exe';   Hint = 'https://moonshotai.github.io/kimi-code/' }
     'Antigravity' = @{ File = 'agy.exe';    Hint = 'https://antigravity.google/docs/getting-started/' }
 }
 $path = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User')) -join ';'

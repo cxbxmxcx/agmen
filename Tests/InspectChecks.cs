@@ -12,7 +12,6 @@ internal static class InspectChecks
     {
         Claude();
         Codex();
-        Kimi();
         Antigravity();
         Files();
         Shelved();
@@ -82,32 +81,6 @@ internal static class InspectChecks
         Check(s.Entries.Any(e => e.Kind == EntryKind.Added && e.Name == "environment_context") && s.Entries.Any(e => e is { Kind: EntryKind.Added, Name: "developer instructions" }), "Codex: what it adds to the conversation is told apart");
         var kept = s.Entries.Skip(s.InContextFrom).ToList();
         Check(s.Compactions == 1 && kept.Count == 2 && kept[1].Text == "Summary so far", "Codex: after a compaction, the context is what replaced it");
-    }
-
-    private static void Kimi()
-    {
-        var newer = Lines(AgentKind.Kimi,
-            """{"type":"profile.bind","agentId":"main","modelAlias":"kimi-code/k3","thinkingEffort":"high","systemPrompt":"You are Kimi."}""",
-            """{"type":"permission.set_mode","agentId":"main","mode":"manual"}""",
-            """{"type":"llm.tools_snapshot","agentId":"main","tools":[{"name":"Read","description":"Read a file"},{"name":"mcp__vidiq__search","description":"Search"}]}""",
-            """{"type":"mcp.server_failed","agentId":"main","serverName":"lucy","error":"Connection closed\nstack"}""",
-            """{"type":"turn.prompt","agentId":"main","input":[]}""",
-            """{"type":"context.append_message","agentId":"main","time":1793464227358,"message":{"role":"user","content":[{"type":"text","text":"Hello"}]}}""",
-            """{"type":"context.append_loop_event","agentId":"main","event":{"type":"content.part","part":{"type":"think","think":"pondering"}}}""",
-            """{"type":"context.append_loop_event","agentId":"main","event":{"type":"tool.call","name":"Read","args":{"path":"a"}}}""",
-            """{"type":"context.append_loop_event","agentId":"main","event":{"type":"tool.result","result":{"output":"contents"}}}""",
-            """{"type":"context.append_loop_event","agentId":"main","event":{"type":"content.part","part":{"type":"text","text":"Hi"}}}""",
-            """{"type":"context.append_message","agentId":"helper","message":{"role":"user","content":[{"type":"text","text":"a subagent's"}]}}""",
-            """{"type":"usage.record","agentId":"main","usage":{"inputOther":100,"output":5,"inputCacheRead":900,"inputCacheCreation":0}}""");
-        Check(newer is { SystemPrompt: "You are Kimi.", Model: "kimi-code/k3", Effort: "high", Mode: "manual", Turns: 1, ContextNow: 1000 }, "Kimi: settings, turns and usage");
-        Check(newer.Tools.Count == 2 && newer.Tools[1].Group == "vidiq" && newer.FailedServers.Single() == ("lucy", "Connection closed"), "Kimi: tools, and a server that failed");
-        Check(newer.Entries.Select(e => e.Kind).SequenceEqual([EntryKind.User, EntryKind.Thinking, EntryKind.ToolCall, EntryKind.ToolResult, EntryKind.Assistant]), "Kimi: the context as the newer versions record it");
-        var older = Lines(AgentKind.Kimi,
-            """{"type":"agent.message.appended","message":{"message":{"role":"user","content":[{"type":"text","text":"Hello"}]}}}""",
-            """{"type":"context.append_loop_event","agentId":"main","event":{"type":"content.part","part":{"type":"text","text":"Hi"}}}""",
-            """{"type":"agent.message.appended","message":{"message":{"role":"assistant","content":[{"type":"text","text":"Hi"}],"toolCalls":[{"name":"Read","arguments":"{}"}]}}}""",
-            """{"type":"agent.message.appended","message":{"message":{"role":"tool","content":[{"type":"text","text":"contents"}]}}}""");
-        Check(older.Entries.Select(e => e.Kind).SequenceEqual([EntryKind.User, EntryKind.Assistant, EntryKind.ToolCall, EntryKind.ToolResult]), "Kimi: older versions' whole messages, each once");
     }
 
     private static void Antigravity()
@@ -185,7 +158,7 @@ internal static class InspectChecks
         Console.WriteLine($"read {s.TranscriptBytes / 1024:N0} KB in {watch.ElapsedMilliseconds} ms; problem: {s.Problem}");
         Console.WriteLine($"model {s.Model} effort {s.Effort} mode {s.Mode} version {s.Version} id {s.SessionId} started {s.Started} turns {s.Turns}");
         Console.WriteLine($"system prompt {s.SystemPrompt?.Length ?? 0:N0} chars; note {s.SystemPromptNote}");
-        Console.WriteLine($"tools {s.Tools.Count} ({s.ToolsNote}); deferred {s.Deferred.Count}; failed {string.Join(", ", s.FailedServers.Select(f => f.Server))}");
+        Console.WriteLine($"tools {s.Tools.Count} ({s.ToolsNote}); deferred {s.Deferred.Count}");
         foreach (var g in s.Tools.GroupBy(t => t.Group).OrderByDescending(g => g.Sum(t => t.Chars)))
             Console.WriteLine($"   {g.Key}: {g.Count()} tools, ~{g.Sum(t => t.Chars) / 4:N0} tokens");
         Console.WriteLine($"skills {s.Skills?.Length ?? 0:N0} chars; loaded files {string.Join(", ", s.LoadedFiles)}");

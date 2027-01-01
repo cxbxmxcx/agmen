@@ -112,7 +112,7 @@ internal static class FlowChecks
         e.Effects.Clear();
         e.Meter("review", "new", new(900, 50, 120));
         e.Metered();
-        Check(e.Effects.Single().Kind == FlowEffectKind.Limit && flow.Run.State == FlowRun.Running && flow.Run.Gadget("tokens").Points.Count == 1, "a limit that only warns lets the run go on");
+        Check(e.Effects.Single().Kind == FlowEffectKind.Limit && flow.Run!.State == FlowRun.Running && flow.Run.Gadget("tokens").Points.Count == 1, "a limit that only warns lets the run go on");
         tokens.Steps = ["review"];
         Check(tokens.Value(flow.Definition, flow.Run) == 1020, "a gadget tied to one step counts only that one");
         e.Meter(FlowGadget.Session, "host", new(50, 0, 5));

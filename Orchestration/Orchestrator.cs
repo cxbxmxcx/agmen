@@ -325,13 +325,13 @@ public sealed partial class Orchestrator
             ? ParseColor(Str(args, "color") ?? throw new ToolError("Give a color code for the child's card."))
             : null;
         var agent = Str(args, "agent") is { Length: > 0 } agentText
-            ? AgentProfiles.Parse(agentText) ?? throw new ToolError($"'{agentText}' isn't an agent Agmen runs. Use claude, codex, kimi or antigravity.")
+            ? AgentProfiles.Parse(agentText) ?? throw new ToolError($"'{agentText}' isn't an agent Agmen runs. Use claude, codex or antigravity.")
             : parent.Agent;
         if (!AgentProfiles.IsInstalled(agent))
             throw new ToolError($"{AgentProfiles.DisplayName(agent)} isn't installed on this computer.");
-        // Kimi and Antigravity read Agmen's tools from their global config. Unconnected, a child of
-        // theirs couldn't report back, and Antigravity's tab couldn't even follow its turns.
-        if (AgentConnect.Connectable.Contains(agent) && AgentConnect.StateOf(agent) != AgentConnect.State.Connected)
+        // Antigravity reads Agmen's tools from its global config. Unconnected, a child of it
+        // couldn't report back, and its tab couldn't even follow its turns.
+        if (AgentConnect.NeededFor(agent))
         {
             _ = _ws.Dispatcher.BeginInvoke(() => _ws.OfferConnect(agent));
             throw new ToolError($"{AgentProfiles.DisplayName(agent)} isn't connected to Agmen yet, so a child of that agent couldn't use "
@@ -360,13 +360,13 @@ public sealed partial class Orchestrator
         var model = Str(args, "model")?.Trim();
         if (string.IsNullOrEmpty(model)) model = null;
         else if (!AgentSettings.IsValidModel(model))
-            throw new ToolError("A model name may use letters, digits and . _ : / @ + - [ ], such as opus or kimi-code/k3.1-pro.");
+            throw new ToolError("A model name may use letters, digits and . _ : / @ + - [ ], such as opus or gpt-6.1-sol.");
         var effort = Str(args, "effort")?.Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(effort)) effort = null;
         else if (!AgentSettings.Efforts(agent).Contains(effort))
             throw new ToolError($"{AgentProfiles.DisplayName(agent)} takes these efforts: {string.Join(", ", AgentSettings.Efforts(agent))}.");
 
-        var role = PluginRoleFor(Str(args, "role"), agent);
+        var role = PluginRoleFor(Str(args, "role"));
         var folder = FolderOf(Str(args, "folder"));
         if (resume is not null)
         {
@@ -379,12 +379,8 @@ public sealed partial class Orchestrator
                     throw new ToolError("That conversation is running outside Agmen right now. Ask the user to close it there first.");
                 folder ??= entry.Cwd;
             }
-            folder ??= agent switch
-            {
-                AgentKind.Codex => AgentMonitor.FindCodexFile(resume) is { } file ? FolderOf(CodexFolder(file)) : null,
-                AgentKind.Kimi => FolderOf(AgentMonitor.KimiSessionDir(resume)?.WorkDir),
-                _ => null,
-            } ?? throw new ToolError($"Agmen can't find where {AgentProfiles.DisplayName(agent)} session {resume} ran. Give its folder too.");
+            else if (agent == AgentKind.Codex && AgentMonitor.FindCodexFile(resume) is { } file) folder ??= FolderOf(CodexFolder(file));
+            if (folder is null) throw new ToolError($"Agmen can't find where {AgentProfiles.DisplayName(agent)} session {resume} ran. Give its folder too.");
         }
         folder ??= parent.Cwd;
 
@@ -522,16 +518,9 @@ public sealed partial class Orchestrator
         throw new ToolError($"You have no child called '{q}'. Your children: {string.Join(", ", children.Select(NameOf))}.");
     }
 
-    /// <summary>A session id without Kimi's "session_" prefix, so its first characters tell sessions apart.</summary>
-    private static string? IdCore(string? sessionId) =>
-        sessionId is not null && sessionId.StartsWith(KimiIdPrefix, StringComparison.Ordinal) ? sessionId[KimiIdPrefix.Length..] : sessionId;
-
-    private const string KimiIdPrefix = "session_";
-
-    /// <summary>True when a session id starts with what the caller typed, with or without Kimi's prefix.</summary>
+    /// <summary>True when a session id starts with what the caller typed.</summary>
     private static bool IdMatches(string? sessionId, string key) =>
-        (sessionId?.StartsWith(key, StringComparison.OrdinalIgnoreCase) ?? false)
-        || (IdCore(sessionId)?.StartsWith(key, StringComparison.OrdinalIgnoreCase) ?? false);
+        sessionId?.StartsWith(key, StringComparison.OrdinalIgnoreCase) ?? false;
 
     /// <summary>A session's name as others see it: its registered name, or its tab's title.</summary>
     private static string NameOf(HostedTab tab) =>
@@ -554,7 +543,7 @@ public sealed partial class Orchestrator
         public string Cwd => Tab?.Cwd ?? Info?.Cwd ?? "";
         public int Pid => Tab?.Pid ?? Info?.Pid ?? 0;
         /// <summary>Short id for addressing: the session id's first 8 characters, or the tab's before it registers.</summary>
-        public string Id => IdCore(SessionId) is { Length: >= 8 } s ? s[..8] : "tab-" + Tab!.Id.ToString()[..8];
+        public string Id => SessionId is { Length: >= 8 } s ? s[..8] : "tab-" + Tab!.Id.ToString()[..8];
         public SessionInfo? Live => Info ?? Tab?.Session?.Info;
     }
 
@@ -692,11 +681,7 @@ public sealed partial class Orchestrator
         sb.AppendLine(context.Header);
         List<TranscriptDigest.Message> messages;
         if (context.Agent != AgentKind.Claude)
-        {
-            var other = await Task.Run(() => AgentTranscripts.Read(context.Agent, context.Path, count));
-            if (context.Waiting && other.Waiting is { } asking) sb.AppendLine($"Waiting for the user to approve: {asking}");
-            messages = other.Messages;
-        }
+            messages = await Task.Run(() => AgentTranscripts.Read(context.Agent, context.Path, count));
         else
         {
             var digest = await Task.Run(() => TranscriptDigest.Read(context.Path, context.Cwd, count));

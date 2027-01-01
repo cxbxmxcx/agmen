@@ -89,7 +89,7 @@ begin
   if ExpandConstant('{param:KEEPAGENTCONFIG|0}') = '1' then Exit;
   if Exec(ExpandConstant('{app}\Agmen.exe'), '--check-uninstall-connections', ExpandConstant('{app}'),
           SW_HIDE, ewWaitUntilTerminated, Status) and (Status = 12) then begin
-    SuppressibleMsgBox('Kimi Code or Antigravity still points to this copy. Open Connect agents in Agmen, disconnect it, then exit all its workspaces and uninstall again.',
+    SuppressibleMsgBox('Antigravity or Kimi Code still points to this copy. Open Connect agents in Agmen and choose Disconnect, or Remove for Kimi Code. Then exit all its workspaces and uninstall again.',
       mbError, MB_OK, IDOK);
     Result := False;
   end;

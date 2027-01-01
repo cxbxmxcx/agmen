@@ -7,17 +7,19 @@ using Color = System.Windows.Media.Color;
 namespace Agmen.Agents;
 
 /// <summary>The agent CLIs Agmen can run in a tab.</summary>
-public enum AgentKind { Claude, Codex, Kimi, Antigravity }
+public enum AgentKind { Claude, Codex, Antigravity }
 
 /// <summary>What Agmen knows about each agent CLI: its names, its colors, and where it is installed.</summary>
 public static class AgentProfiles
 {
-    public static readonly AgentKind[] All = { AgentKind.Claude, AgentKind.Codex, AgentKind.Kimi, AgentKind.Antigravity };
+    public static readonly AgentKind[] All = { AgentKind.Claude, AgentKind.Codex, AgentKind.Antigravity };
+
+    /// <summary>The name of an agent that earlier versions ran and this one doesn't, or null. Saved sessions and plugins can still name one.</summary>
+    public static string? Retired(string? id) => id?.Trim().ToLowerInvariant() is "kimi" or "kimi code" or "kimi-code" ? "Kimi Code" : null;
 
     public static string DisplayName(AgentKind agent) => agent switch
     {
         AgentKind.Codex => "Codex",
-        AgentKind.Kimi => "Kimi Code",
         AgentKind.Antigravity => "Antigravity",
         _ => "Claude Code",
     };
@@ -30,7 +32,6 @@ public static class AgentProfiles
     public static string ShortName(AgentKind agent) => agent switch
     {
         AgentKind.Codex => "Codex",
-        AgentKind.Kimi => "Kimi",
         AgentKind.Antigravity => "agy",
         _ => "Claude",
     };
@@ -39,7 +40,6 @@ public static class AgentProfiles
     public static string Id(AgentKind agent) => agent switch
     {
         AgentKind.Codex => "codex",
-        AgentKind.Kimi => "kimi",
         AgentKind.Antigravity => "antigravity",
         _ => "claude",
     };
@@ -49,33 +49,32 @@ public static class AgentProfiles
         null or "" => null,
         "claude" or "claude code" or "claude-code" => AgentKind.Claude,
         "codex" or "openai codex" => AgentKind.Codex,
-        "kimi" or "kimi code" or "kimi-code" => AgentKind.Kimi,
         "antigravity" or "agy" or "google" or "gemini" => AgentKind.Antigravity,
         _ => null,
     };
 
+    /// <summary>The agent a saved session ran: none saved means Claude Code, and null an agent this version doesn't run.</summary>
+    public static AgentKind? OfSaved(string? id) => id is null ? AgentKind.Claude : Parse(id);
+
     private static readonly Brush ClaudeBrush = Frozen(0xE2, 0x88, 0x5C);
     private static readonly Brush CodexBrush = Frozen(0xD0, 0xD0, 0xDA);
-    private static readonly Brush KimiBrush = Frozen(0xA7, 0x8B, 0xFA);
     private static readonly Brush AntigravityBrush = Frozen(0x33, 0xC4, 0xB8);
 
     /// <summary>The badge color, kept away from the four color codes so an agent never reads as a status.</summary>
     public static Brush BadgeBrush(AgentKind agent) => agent switch
     {
         AgentKind.Codex => CodexBrush,
-        AgentKind.Kimi => KimiBrush,
         AgentKind.Antigravity => AntigravityBrush,
         _ => ClaudeBrush,
     };
 
     /// <summary>
-    /// The installed command, found on PATH: claude.exe, codex.cmd (the npm wrapper), kimi.exe,
-    /// agy.exe. Null when the agent isn't installed.
+    /// The installed command, found on PATH: claude.exe, codex.cmd (the npm wrapper), agy.exe.
+    /// Null when the agent isn't installed.
     /// </summary>
     public static string? Locate(AgentKind agent) => agent == AgentKind.Codex && CodexStandIn is { } standIn ? standIn : FindOnPath(agent switch
     {
         AgentKind.Codex => "codex.cmd",
-        AgentKind.Kimi => "kimi.exe",
         AgentKind.Antigravity => "agy.exe",
         _ => "claude.exe",
     });

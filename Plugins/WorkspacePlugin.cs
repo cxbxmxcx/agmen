@@ -154,7 +154,8 @@ public sealed class WorkspacePlugin
             if (r.Id == "primary") throw new PluginError("'primary' is the primary session, not a role.");
             if (roles.Any(x => x.Id == r.Id)) throw new PluginError($"Two roles are called '{r.Id}'.");
             var agents = new List<AgentKind>();
-            foreach (var a in r.Agents ?? [])
+            // A plugin written for an earlier version may name an agent Agmen no longer runs.
+            foreach (var a in (r.Agents ?? []).Where(a => AgentProfiles.Retired(a) is null))
                 agents.Add(AgentProfiles.Parse(a) ?? throw new PluginError($"Role '{r.Id}' names an unknown agent '{a}'."));
             roles.Add(new PluginRole(r.Id, string.IsNullOrWhiteSpace(r.Name) ? r.Id : r.Name.Trim(), r.Icon?.Trim() ?? "",
                 InstructionsFrom(folder, r.Instructions, $"Role '{r.Id}'"), SkillList(r.Skills, $"Role '{r.Id}'"), agents));
