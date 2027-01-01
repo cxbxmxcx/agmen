@@ -213,7 +213,7 @@ internal static class Updater
         var folder = Path.GetDirectoryName(staged.Setup)!;
         var script = Path.Combine(folder, "apply.ps1");
         File.WriteAllText(script, Script(app, staged.Setup, RestartFolder, Path.Combine(folder, "apply.log"),
-            Path.Combine(folder, "setup.log"), StartsAtSignIn(app)), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            Path.Combine(folder, "setup.log"), ProblemFile, StartsAtSignIn(app)), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         RememberToRestart();
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
         {
@@ -243,26 +243,61 @@ internal static class Updater
         catch (Exception) { return true; }   // can't read it: keep it, as the installer would
     }
 
+    private static string ProblemFile => Path.Combine(Folder, "problem.txt");
+
+    /// <summary>Why the last update didn't install, told once: to the first workspace that asks after the restart.</summary>
+    internal static string? TakeProblem()
+    {
+        try
+        {
+            if (!File.Exists(ProblemFile)) return null;
+            var problem = File.ReadAllText(ProblemFile).Trim();
+            File.Delete(ProblemFile);
+            return problem.Length == 0 ? null : problem;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>
-    /// The script that applies an update: it waits up to three minutes for every process of the
-    /// installed Agmen to exit, and installs only if they all did; then it starts each recorded
-    /// workspace again, on the new version or, if the install didn't happen, on the old one.
+    /// The script that applies an update: it waits up to <paramref name="limit"/> seconds for every
+    /// process of the installed Agmen to exit, and installs only if they all did; then it starts each
+    /// recorded workspace again, on the new version or, if the install didn't happen, on the old one,
+    /// which finds the reason in <paramref name="problem"/>. An agent the user started outside Agmen may
+    /// keep a tool server of the installed copy running, which does nothing there: when only those
+    /// are left after <paramref name="grace"/> seconds, the script stops them.
     /// </summary>
-    internal static string Script(string app, string setup, string restartFolder, string log, string setupLog, bool startup) => $$"""
+    internal static string Script(string app, string setup, string restartFolder, string log, string setupLog, string problem, bool startup,
+                                  int limit = 180, int grace = 10) => $$"""
         $ErrorActionPreference = 'Continue'
         $app = {{Quote(app)}}
         $log = {{Quote(log)}}
         function Note($text) { Add-Content -LiteralPath $log -Value ("{0:u} {1}" -f (Get-Date), $text) }
         Note 'waiting for every Agmen workspace to exit'
-        $deadline = (Get-Date).AddMinutes(3)
-        $install = $true
-        while (Get-Process -Name Agmen -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq $app }) {
-            if ((Get-Date) -gt $deadline) { Note 'Agmen was still running after 3 minutes, so the update waits for the next restart'; $install = $false; break }
+        $since = Get-Date
+        $problem = ''
+        while ($true) {
+            $running = @(Get-Process -Name Agmen -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq $app })
+            if ($running.Count -eq 0) { break }
+            $waited = ((Get-Date) - $since).TotalSeconds
+            if ($waited -gt {{limit}}) { $problem = 'Agmen was still running {{limit}} seconds after its workspaces were asked to close.'; break }
+            if ($waited -gt {{grace}}) {
+                $servers = @(Get-CimInstance Win32_Process -Filter "Name = 'Agmen.exe'" -ErrorAction SilentlyContinue |
+                    Where-Object { $_.CommandLine -match '\s--mcp\s*$' } | ForEach-Object { [int]$_.ProcessId })
+                if (@($running | Where-Object { $servers -notcontains $_.Id }).Count -eq 0) {
+                    Note ('stopping ' + $running.Count + ' tool servers that agents outside Agmen started')
+                    $running | Stop-Process -Force -ErrorAction SilentlyContinue
+                }
+            }
             Start-Sleep -Milliseconds 500
         }
-        if ($install) {
+        if (-not $problem) {
             $setup = Start-Process -FilePath {{Quote(setup)}} -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/TASKS="{{(startup ? "startup" : "")}}"', ('/LOG="' + {{Quote(setupLog)}} + '"')) -Wait -PassThru
             Note ('installer exit code ' + $setup.ExitCode)
+            if ($setup.ExitCode -ne 0) { $problem = 'The installer stopped with code ' + $setup.ExitCode + '.' }
+        }
+        if ($problem) {
+            Note ('not updated: ' + $problem)
+            Set-Content -LiteralPath {{Quote(problem)}} -Value $problem -Encoding UTF8
         }
         foreach ($record in Get-ChildItem -LiteralPath {{Quote(restartFolder)}} -Filter '*.txt' -ErrorAction SilentlyContinue) {
             $lines = @(Get-Content -LiteralPath $record.FullName)

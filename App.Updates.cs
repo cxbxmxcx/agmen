@@ -45,6 +45,12 @@ public partial class App
         }) { IsBackground = true, Name = "Agmen update signal" }.Start();
 
         ShowUpdate(Updater.ReadyUpdate());
+        if (Updater.TakeProblem() is { } problem)
+        {
+            Log.Write($"update: not installed: {problem}");
+            _tray?.ShowBalloonTip(15000, _label, $"Agmen wasn't updated, and is still version {Updater.Current}. {problem} Choose Update and restart to try again.",
+                WinForms.ToolTipIcon.Warning);
+        }
         _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
         _updateTimer.Tick += async (_, _) => await CheckForUpdateAsync(force: false);
         _updateTimer.Start();

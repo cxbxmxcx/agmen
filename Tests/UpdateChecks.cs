@@ -33,7 +33,7 @@ internal static class UpdateChecks
         Check(Updater.IsInstalledCopy(install + @"\Agmen.exe", install + @"\") && !Updater.IsInstalledCopy(@"C:\src\Agmen\bin\Debug\Agmen.exe", install)
               && !Updater.IsInstalledCopy(install + @"\Agmen.exe", null), "which copy updates itself");
 
-        var script = Updater.Script(@"C:\it's\Agmen.exe", @"C:\u\setup.exe", @"C:\u\restart", @"C:\u\apply.log", @"C:\u\setup.log", startup: false);
+        var script = Updater.Script(@"C:\it's\Agmen.exe", @"C:\u\setup.exe", @"C:\u\restart", @"C:\u\apply.log", @"C:\u\setup.log", @"C:\u\problem.txt", startup: false);
         Check(script.Contains(@"'C:\it''s\Agmen.exe'") && script.Contains("/TASKS=\"\"") && !script.Contains("{{"), "the script's quoting");
 
         OneCheckAtATime();
@@ -95,35 +95,51 @@ internal static class UpdateChecks
         return task!.GetAwaiter().GetResult();
     }
 
-    /// <summary>The script, run in a sandbox: it must wait for Agmen, then install and start the workspaces again.</summary>
+    /// <summary>
+    /// The script, run in three sandboxes at once: it must wait for Agmen, then install and start the
+    /// workspaces again; stop a tool server that is all that is left; and leave a workspace that won't
+    /// close alone, and say why it didn't update.
+    /// </summary>
     internal static void RunScript()
     {
-        var sandbox = Directory.CreateDirectory(Path.Combine(AppPaths.DataDir, "update-script")).FullName;
+        var runs = new (string Name, string Arguments, bool Closes)[]
+        {
+            ("workspace", "/k rem", true), ("tool-server", "/k rem --mcp", false), ("stuck", "/k rem", false),
+        };
+        Parallel.ForEach(runs, new ParallelOptions { MaxDegreeOfParallelism = runs.Length }, run => RunScript(run.Name, run.Arguments, run.Closes));
+    }
+
+    private static void RunScript(string name, string arguments, bool closes)
+    {
+        var sandbox = Directory.CreateDirectory(Path.Combine(AppPaths.DataDir, "update-script-" + name)).FullName;
         var restart = Directory.CreateDirectory(Path.Combine(sandbox, "restart")).FullName;
-        // A stand-in for a running Agmen: ping, which waits quietly, under the installed name.
+        // A stand-in for a running Agmen, under the installed name: cmd, which waits for input.
         var app = Path.Combine(sandbox, "Agmen.exe");
-        File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), app);
+        File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), app);
         File.WriteAllLines(Path.Combine(restart, "Agmen-dev.txt"), ["Agmen-dev", "Default"]);
         File.WriteAllLines(Path.Combine(restart, "Agmen-ws-1.txt"), ["Agmen", "Research notes"]);
-        var log = Path.Combine(sandbox, "apply.log");
-        var launches = Path.Combine(sandbox, "launches.txt");
+        string log = Path.Combine(sandbox, "apply.log"), launches = Path.Combine(sandbox, "launches.txt"), problem = Path.Combine(sandbox, "problem.txt");
         var script = Path.Combine(sandbox, "apply.ps1");
         File.WriteAllText(script,
             "function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) "
             + $"Add-Content -LiteralPath '{launches}' -Value (\"$FilePath|$($ArgumentList -join ' ')|$env:AGMEN_INSTANCE|$env:AGMEN_WORKSPACE_NAME\"); "
             + "[pscustomobject]@{ ExitCode = 0 } }\n"
             + "$env:AGMEN_WORKSPACE_NAME = 'inherited'\n"
-            + Updater.Script(app, @"C:\u\setup.exe", restart, log, @"C:\u\setup.log", startup: true));
+            + Updater.Script(app, @"C:\u\setup.exe", restart, log, @"C:\u\setup.log", problem, startup: true, limit: closes ? 60 : 8, grace: 2));
 
-        using var running = Process.Start(new ProcessStartInfo(app, "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
+        using var running = Process.Start(new ProcessStartInfo(app, arguments) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true })!;
         using var apply = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
             $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\"") { CreateNoWindow = true, UseShellExecute = false })!;
         try
         {
-            Thread.Sleep(3000);
-            Check(!File.Exists(launches) && !apply.HasExited, "the script waits while Agmen runs");
-            running.Kill();
-            Check(apply.WaitForExit(30_000), "the script finishes once Agmen has exited");
+            if (closes)
+            {
+                Thread.Sleep(5000);
+                Check(!File.Exists(launches) && !apply.HasExited && !running.HasExited, "the script waits while Agmen runs");
+                running.Kill();
+            }
+            Check(apply.WaitForExit(40_000), $"the script finishes ({name})");
+            Check(running.HasExited == (name != "stuck"), $"the script stops a tool server and nothing else ({name})");
         }
         finally
         {
@@ -131,12 +147,16 @@ internal static class UpdateChecks
             if (!apply.HasExited) apply.Kill();
         }
         var lines = File.ReadAllLines(launches);
-        Check(lines.Length == 3, $"the script launched {lines.Length} things: {string.Join(" / ", lines)}");
-        Check(lines[0].StartsWith(@"C:\u\setup.exe|/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=""startup"" /LOG=""C:\u\setup.log""", StringComparison.Ordinal),
-            "the installer and its options: " + lines[0]);
+        bool installs = name != "stuck";
+        Check(lines.Length == (installs ? 3 : 2), $"the script launched {lines.Length} things ({name}): {string.Join(" / ", lines)}");
+        if (installs)
+            Check(lines[0].StartsWith(@"C:\u\setup.exe|/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=""startup"" /LOG=""C:\u\setup.log""", StringComparison.Ordinal),
+                "the installer and its options: " + lines[0]);
         Check(lines.Contains($"{app}|--workspace|Agmen-dev|") && lines.Contains($"{app}|--workspace \"Research notes\"|Agmen|"),
-            "each workspace starts again under its own name: " + string.Join(" / ", lines.Skip(1)));
-        Check(Directory.GetFiles(restart).Length == 0 && File.ReadAllText(log).Contains("installer exit code 0"), "the records are used up and the log says what happened");
+            $"each workspace starts again under its own name ({name}): " + string.Join(" / ", lines));
+        Check(Directory.GetFiles(restart).Length == 0 && File.ReadAllText(log).Contains(installs ? "installer exit code 0" : "not updated: Agmen was still running 8 seconds"),
+            $"the records are used up and the log says what happened ({name})");
+        Check(File.Exists(problem) != installs, $"a workspace learns why it wasn't updated, and only then ({name})");
     }
 
     private static string Release(string tag, string setupUrl, string? digest, bool draft = false, bool prerelease = false, bool checksum = true) =>

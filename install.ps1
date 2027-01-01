@@ -155,7 +155,8 @@ function Stop-RunningCopy {
     if ($running.Count -eq 0) { return }
     if (-not $Force) {
         throw ("Agmen is running from $InstallDir. Exit it from its tray icon first " +
-               "(sessions in its tabs resume on the next start), or rerun with -Force to stop it now.")
+               "(sessions in its tabs resume on the next start), and close any Antigravity session you started " +
+               "outside Agmen, which can keep Agmen's tools running. Or rerun with -Force to stop it now.")
     }
     Write-Step 'Stopping the running copy (-Force)'
     $running | Stop-Process -Force
@@ -177,6 +178,15 @@ function Get-ConnectedAgents {
         }
         catch { }   # a config we can't read is not ours to judge
     }
+}
+
+# Say where an agent's config still names the copy that was just removed.
+function Write-LeftInConfig([string[]]$Agents) {
+    $files = @{
+        'Antigravity' = '~\.gemini\config\mcp_config.json and hooks.json'
+        'Kimi Code'   = '~\.kimi-code\mcp.json'
+    }
+    foreach ($name in $Agents) { Write-Warning "$name still points at the copy you removed. Delete the agmen entry in $($files[$name])." }
 }
 
 function New-Shortcut([string]$Path, [string]$Target, [string]$Arguments = '') {
@@ -218,6 +228,7 @@ if ($Uninstall) {
         $result = Start-Process -FilePath $remove -ArgumentList $removeOptions -WindowStyle Hidden -Wait -PassThru
         if ($result.ExitCode -ne 0) { throw "Uninstallation failed ($($result.ExitCode))." }
         Write-Host "Agmen removed. Saved workspaces remain in $env:APPDATA." -ForegroundColor Green
+        Write-LeftInConfig $connected
         exit 0
     }
     foreach ($link in $startMenuLink, $startupLink) {
@@ -228,10 +239,7 @@ if ($Uninstall) {
     }
     Remove-PortableFiles
     Write-Host "Agmen removed. Settings and saved tabs remain in $env:APPDATA\Agmen." -ForegroundColor Green
-    if ($connected.Count -gt 0) {
-        Write-Warning ("$($connected -join ' and ') still have an agmen entry in their config. Remove it from " +
-                       '~\.gemini\config\mcp_config.json and hooks.json, or from ~\.kimi-code\mcp.json.')
-    }
+    Write-LeftInConfig $connected
     exit 0
 }
 
@@ -296,17 +304,14 @@ try {
         catch { throw "Download failed: $($_.Exception.Message) Check https://github.com/$Repo/releases for that release." }
         $zip = Get-Item -LiteralPath $zipFile
 
-        # The release carries the zip's SHA-256. A release without one is installed unchecked.
-        $expected = $null
+        # Every release carries the zip's SHA-256.
         try { $expected = (Invoke-WebRequest -Uri "$base/$zipName.sha256" -UseBasicParsing).Content }
-        catch { Write-Warning 'This release has no checksum file, so the download was not verified.' }
-        if ($expected) {
-            if ($expected -is [byte[]]) { $expected = [Text.Encoding]::ASCII.GetString($expected) }
-            $expected = ($expected.Trim() -split '\s+')[0].ToLowerInvariant()
-            $actual = (Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($actual -ne $expected) { throw "The download's SHA-256 is $actual, but the release says $expected. Nothing was installed." }
-            Write-Step 'Checksum matches the release'
-        }
+        catch { throw "Couldn't get the release's checksum, so the download can't be verified: $($_.Exception.Message) Nothing was installed." }
+        if ($expected -is [byte[]]) { $expected = [Text.Encoding]::ASCII.GetString($expected) }
+        $expected = ($expected.Trim() -split '\s+')[0].ToLowerInvariant()
+        $actual = (Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $expected) { throw "The download's SHA-256 is $actual, but the release says $expected. Nothing was installed." }
+        Write-Step 'Checksum matches the release'
     }
 
     Write-Step "Extracting $($zip.Name)"

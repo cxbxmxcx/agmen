@@ -68,7 +68,8 @@ end;
 function InUseMessage(): String;
 begin
   Result := 'Agmen.exe is in use or read-only in ' + ExpandConstant('{app}') + '.' + #13#10 +
-    'Finish your work, exit each workspace running from this installation using its tray menu, and try again.';
+    'Finish your work and exit each workspace running from this installation using its tray menu. ' +
+    'Close any Antigravity session you started outside Agmen too, since it can keep Agmen''s tools running. Then try again.';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
