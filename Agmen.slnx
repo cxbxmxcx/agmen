@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Agmen.csproj" />
+  <Project Path="tests/Agmen.Tests.csproj" />
+</Solution>

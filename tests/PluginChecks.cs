@@ -168,11 +168,11 @@ internal static class PluginChecks
     private static string RepoRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            if (File.Exists(Path.Combine(dir.FullName, "Agmen.csproj"))) return dir.FullName;
+            if (File.Exists(Path.Combine(dir.FullName, "src", "Agmen.csproj"))) return dir.FullName;
         throw new Exception("Plugin check: can't find the repository from the test's folder.");
     }
 
-    private static WorkspacePlugin Bakeoff() => WorkspacePlugin.Load(Path.Combine(RepoRoot(), "BuiltInPlugins", "software-bakeoff"));
+    private static WorkspacePlugin Bakeoff() => WorkspacePlugin.Load(Path.Combine(RepoRoot(), "src", "BuiltInPlugins", "software-bakeoff"));
 
     private static void BundledBakeoff()
     {

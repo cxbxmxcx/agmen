@@ -168,4 +168,4 @@ Most come from the demo state above, with the prompts in shots 4 to 6. They show
 | `inspector.png`, `working-memory.png`, `history.png` | A Claude Code session's inspector, its working memory, and a closed session with the one under it |
 | `agent-settings.png`, `connect.png` | The two settings windows. `connect.png` shows them as they are before anything is connected |
 | `bakeoff.png` | A workspace that runs the Software bake-off, at the **Pick** stage |
-| `icon.png` | Agmen's icon, from `Agmen.ico` |
+| `icon.png` | Agmen's icon, from `src/Agmen.ico` |

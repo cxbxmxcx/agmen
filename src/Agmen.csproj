@@ -17,15 +17,13 @@
     <!-- The hosted terminal control and ConPTY ship native x64 binaries. -->
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <!-- Keep the exe where the Startup shortcut already points. -->
+    <!-- Build into bin\<configuration>\net10.0-windows, where CONTRIBUTING.md says to look. -->
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <!-- The UI is English-only; skip the framework's translated resources (13 folders) in builds and releases. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <Product>Agmen</Product>
     <Description>A Windows workspace that runs Claude Code, Codex and Antigravity sessions as a tree of tabs.</Description>
     <RepositoryUrl>https://github.com/cxbxmxcx/agmen</RepositoryUrl>
-    <!-- publish.ps1 builds into out\, inside this folder; keep its generated code out of the next build. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);out/**;publish/**;Tests/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">

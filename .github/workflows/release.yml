@@ -25,9 +25,9 @@ jobs:
         if: github.ref_type == 'tag'
         shell: pwsh
         run: |
-          $version = ([xml](Get-Content Agmen.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $version = ([xml](Get-Content src/Agmen.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
           if ($env:GITHUB_REF_NAME -ne "v$version") {
-            throw "The tag is $($env:GITHUB_REF_NAME), but Agmen.csproj says version $version. Update <Version>, or tag v$version."
+            throw "The tag is $($env:GITHUB_REF_NAME), but src/Agmen.csproj says version $version. Update <Version>, or tag v$version."
           }
 
       - name: Build and check release packages

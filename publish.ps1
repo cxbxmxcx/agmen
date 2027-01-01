@@ -29,7 +29,7 @@ param(
 $ErrorActionPreference = 'Stop'
 function Write-Step([string]$Text) { Write-Host "==> $Text" -ForegroundColor Cyan }
 
-$project = Join-Path $PSScriptRoot 'Agmen.csproj'
+$project = Join-Path $PSScriptRoot 'src\Agmen.csproj'
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot 'out' }
 $OutDir = [IO.Path]::GetFullPath($OutDir)
 $app = Join-Path $OutDir 'Agmen'

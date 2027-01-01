@@ -35,7 +35,7 @@ The primary then works through the board:
 
 Your own branch stays as it was until you merge. The other branches and worktrees stay too, in `.agmen-worktrees` inside the repository, until you delete them. Antigravity asks once whether it can trust each new worktree, so look for **trust folder?** on its card. If you close one of the sessions, the run goes on without it.
 
-It's also a complete example to copy from: its files are in `BuiltInPlugins/software-bakeoff`.
+It's also a complete example to copy from: its files are in `src/BuiltInPlugins/software-bakeoff`.
 
 ## Running a plugin
 
@@ -173,7 +173,7 @@ The procedure is where a plugin does its work. Write it as numbered steps, one p
 4. At a gate: report the stage done with a note on what to look at. Agmen asks you and tells the primary when you approve.
 5. What the primary must never do: spend money, push, publish.
 
-Role instructions should say what to do first, what not to touch, and how to finish: write the result, `report_stage` with `done` and a one-line note, then `message_parent`. `BuiltInPlugins/software-bakeoff` shows all of this.
+Role instructions should say what to do first, what not to touch, and how to finish: write the result, `report_stage` with `done` and a one-line note, then `message_parent`. `src/BuiltInPlugins/software-bakeoff` shows all of this.
 
 ## Checking a plugin
 

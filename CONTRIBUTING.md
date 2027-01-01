@@ -30,7 +30,7 @@ You need 64-bit Windows 10 or 11 and the [.NET 10 SDK](https://dotnet.microsoft.
 git clone https://github.com/cxbxmxcx/agmen
 cd agmen
 dotnet build
-.\bin\Debug\net10.0-windows\Agmen.exe
+.\src\bin\Debug\net10.0-windows\Agmen.exe
 ```
 
 A Debug build is a separate **dev** copy. It keeps its data in `%APPDATA%\Agmen-dev`, has a purple ring on its tray icon, and leaves the global shortcut keys to your installed copy. Your real sessions keep running in the installed one while you work.
@@ -45,7 +45,7 @@ To test without touching your own tabs, set `AGMEN_INSTANCE` to a name of your c
 ## Run the checks
 
 ```powershell
-dotnet run --project Tests/Agmen.Tests.csproj -c Release -- --native
+dotnet run --project tests/Agmen.Tests.csproj -c Release -- --native
 ```
 
 - `--native` adds the checks that open real terminals. The Build workflow on GitHub runs the others. It also installs the build, updates the last release to it and removes both again, which you shouldn't do on a computer where you use Agmen.
@@ -55,6 +55,8 @@ dotnet run --project Tests/Agmen.Tests.csproj -c Release -- --native
 The checks never have an agent do any work, so also run the app and try your change in a real session. If you touch how Agmen works with an agent, say which version of it you ran.
 
 ## Where things are
+
+The app is in `src/`:
 
 | Folder | What's in it |
 |---|---|
@@ -68,8 +70,8 @@ The checks never have an agent do any work, so also run the app and try your cha
 | `WorkspaceWindow.*` | The workspace window, one file for each part of it: tree, primary, history, transfer, memory and so on |
 | `MainWindow.*` | The floating session panel |
 | `Flows/`, `FlowView.*` | An experiment that is switched off: a workflow of steps that belongs to one session |
-| `Tests/` | The checks, one file for each area |
-| `installer/`, `publish.ps1`, `install.ps1` | Packaging, and the PowerShell installer |
+
+Beside it are `tests/`, the checks with one file for each area; `docs/`, the pages and their pictures; and `installer/`, `publish.ps1` and `install.ps1`, the packaging and the PowerShell installer.
 
 [How it works](docs/how-it-works.md) shows how these fit together. [PLAN.md](docs/PLAN.md) has the design decisions, what each agent supports, and what testing found.
 
@@ -90,6 +92,6 @@ By contributing, you agree that your contribution is licensed under the [MIT lic
 
 To release a version:
 
-1. Set `<Version>` in `Agmen.csproj`, and write its notes in `docs/releases/v<version>.md`.
+1. Set `<Version>` in `src/Agmen.csproj`, and write its notes in `docs/releases/v<version>.md`.
 2. Push to `main` and wait for the Build workflow. Besides building and checking, it installs, updates and uninstalls the setup.
 3. Push a tag with the same version, such as `v0.6.0`. The Release workflow builds the packages and publishes them with those notes.
