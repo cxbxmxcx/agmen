@@ -48,7 +48,7 @@ To test without touching your own tabs, set `AGMEN_INSTANCE` to a name of your c
 dotnet run --project Tests/Agmen.Tests.csproj -c Release -- --native
 ```
 
-- `--native` adds the checks that open real terminals. The Build workflow on GitHub runs the others.
+- `--native` adds the checks that open real terminals. The Build workflow on GitHub runs the others. It also installs the build, updates the last release to it and removes both again, which you shouldn't do on a computer where you use Agmen.
 - `--real-providers` starts Claude Code, Codex and Antigravity, which must all be installed, and checks that each takes keys and pasted text. It sends no message and trusts no folder.
 - `--only <group>` runs one group, or several with commas between them, such as `--only routing,turns`. A name it doesn't know lists them all.
 

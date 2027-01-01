@@ -34,3 +34,12 @@ jobs:
         run: |
           ./installer/build.ps1 -AppDir out/Agmen -OutDir out
           ./installer/check.ps1 -Setup out/Agmen-Setup-x64.exe -PublishedApp out/Agmen
+
+      - name: Update the last release to this build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo cxbxmxcx/agmen --pattern Agmen-Setup-x64.exe --dir out/last
+          if ($LASTEXITCODE -ne 0) { throw 'The last release could not be downloaded.' }
+          ./installer/check-update.ps1 -From out/last/Agmen-Setup-x64.exe -Setup out/Agmen-Setup-x64.exe -PublishedApp out/Agmen
