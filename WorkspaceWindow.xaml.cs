@@ -948,7 +948,6 @@ public partial class WorkspaceWindow : Window
             if (tab.HasChildren) parts.Add($"{tab.ChildCount} child session{(tab.ChildCount == 1 ? "" : "s")}");
             if (!string.IsNullOrEmpty(tab.BranchText)) parts.Add(tab.BranchText);
             if (tab.HasNote) parts.Add(tab.Note);
-            if (tab.Session is { } s && s.UsageText != "no usage yet") parts.Add(s.UsageText);
             if (tab.HasQueued) parts.Add($"{tab.QueuedCount} queued: {tab.HoldReason}");
             SetHeaderDetail(string.Join("   ·   ", parts), tab.Cwd);
         }

@@ -24,7 +24,6 @@ public static class AgentSettings
 {
     private static readonly object Gate = new();
     private static readonly Regex ModelName = new(@"^[A-Za-z0-9][A-Za-z0-9._:/@+\-\[\]]{0,79}$");
-    private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private static string FilePath => AppPaths.PathOf("agents.json");
     private static Dictionary<string, AgentLaunch>? _settings;
     private static IReadOnlyList<string>? _antigravityModels;

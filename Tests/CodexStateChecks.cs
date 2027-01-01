@@ -1,6 +1,7 @@
 using System.IO;
 using Agmen.Agents;
 using Agmen.Hosting;
+using Agmen.Services;
 
 namespace Agmen.Tests;
 
@@ -50,6 +51,12 @@ internal static class CodexStateChecks
         // A question it started with is answered before its prompt is there.
         Status(monitor, tab, "waiting", "waiting");
         Status(monitor, tab, null, "idle");
+        // Every agent's card names its branch, not only Claude Code's.
+        var repo = Directory.CreateDirectory(Path.Combine(AppPaths.DataDir, "codex-branch")).FullName;
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        File.WriteAllText(Path.Combine(repo, ".git", "HEAD"), "ref: refs/heads/topic\n");
+        var there = tab with { Cwd = repo };
+        if (monitor.Poll(new[] { there })[there.Id].GitBranch != "topic") throw new Exception("A Codex tab in a repository showed no branch.");
         Console.WriteLine("Codex state checks passed.");
     }
 

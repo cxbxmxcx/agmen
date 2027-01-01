@@ -219,25 +219,31 @@ public sealed class AgentMonitor
         return t;
     }
 
-    private static SessionInfo ToInfo(AgentTabRef tab, Track t) => new()
+    private static SessionInfo ToInfo(AgentTabRef tab, Track t)
     {
-        Pid = tab.Pid,
-        SessionId = t.Confirmed ? t.SessionId ?? "" : "",
-        Cwd = tab.Cwd,
-        Entrypoint = AgentProfiles.Id(tab.Agent),
-        // A session that hasn't reported yet is sitting at its prompt.
-        Status = t.Status.Length == 0 ? "idle" : t.Status,
-        StartedAt = new DateTimeOffset(tab.StartedAt),
-        UpdatedAt = DateTimeOffset.Now,
-        StatusSince = t.StatusSince,
-        Model = t.Model,
-        ContextTokens = t.ContextTokens,
-        ContextWindow = t.ContextWindow,
-        OutputTokens = t.OutputTokens,
-        InputTokens = t.InputTokens,
-        CachedTokens = t.CachedTokens,
-        LastActivity = t.LastActivity,
-    };
+        var (branch, commit) = GitInfoReader.Read(tab.Cwd);
+        return new SessionInfo
+        {
+            Pid = tab.Pid,
+            SessionId = t.Confirmed ? t.SessionId ?? "" : "",
+            Cwd = tab.Cwd,
+            Entrypoint = AgentProfiles.Id(tab.Agent),
+            // A session that hasn't reported yet is sitting at its prompt.
+            Status = t.Status.Length == 0 ? "idle" : t.Status,
+            StartedAt = new DateTimeOffset(tab.StartedAt),
+            UpdatedAt = DateTimeOffset.Now,
+            StatusSince = t.StatusSince,
+            Model = t.Model,
+            ContextTokens = t.ContextTokens,
+            ContextWindow = t.ContextWindow,
+            OutputTokens = t.OutputTokens,
+            InputTokens = t.InputTokens,
+            CachedTokens = t.CachedTokens,
+            LastActivity = t.LastActivity,
+            GitBranch = branch,
+            GitCommit = commit,
+        };
+    }
 
     // ------------------------------------------------------------ Codex
 
