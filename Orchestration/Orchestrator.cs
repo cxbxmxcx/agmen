@@ -207,12 +207,9 @@ public sealed partial class Orchestrator
     {
         var parent = tabs.FirstOrDefault(t => t.Id == sender.ParentId && t.ParentId is null);
         if (parent is null || sender == recipient || recipient.ParentId != parent.Id) return () => false;
-        var parentState = (parent.StartedAt, parent.ParentVersion);
-        var senderState = (sender.StartedAt, sender.ParentVersion);
-        var recipientState = (recipient.StartedAt, recipient.ParentVersion);
-        return () => !sender.IsEnded && !recipient.IsEnded && tabs.Contains(parent) && tabs.Contains(sender) && tabs.Contains(recipient)
-            && (parent.StartedAt, parent.ParentVersion) == parentState && (sender.StartedAt, sender.ParentVersion) == senderState
-            && (recipient.StartedAt, recipient.ParentVersion) == recipientState;
+        var versions = (parent.ParentVersion, sender.ParentVersion, recipient.ParentVersion);
+        return () => tabs.Contains(parent) && tabs.Contains(sender) && tabs.Contains(recipient)
+            && (parent.ParentVersion, sender.ParentVersion, recipient.ParentVersion) == versions;
     }
 
     internal static Func<bool> WatchParentRelationship(IReadOnlyList<HostedTab> tabs, HostedTab parent, HostedTab child)

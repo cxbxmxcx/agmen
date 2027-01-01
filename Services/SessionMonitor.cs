@@ -147,6 +147,7 @@ public sealed class SessionMonitor
                 Version = GetString(r, "version"),
                 StartedAt = GetEpochMs(r, "startedAt"),
                 UpdatedAt = GetEpochMs(r, "updatedAt"),
+                StatusSince = GetEpochMs(r, r.TryGetProperty("statusUpdatedAt", out _) ? "statusUpdatedAt" : "updatedAt"),
             };
         }
         catch (Exception)

@@ -43,7 +43,9 @@ public sealed class AgentMonitor
         public string? File;
         public long Offset;
         /// <summary>"", "busy", "idle" or "waiting"; empty until the session reports anything.</summary>
-        public string Status = "";
+        public string Status { get; private set; } = "";
+        public DateTimeOffset? StatusSince { get; private set; }
+        public void Become(string status, DateTimeOffset? at = null) => (Status, StatusSince) = (status, at ?? DateTimeOffset.Now);
         public string? Model;
         public long ContextTokens, ContextWindow, OutputTokens, InputTokens, CachedTokens;
         public DateTimeOffset? LastActivity;
@@ -51,7 +53,10 @@ public sealed class AgentMonitor
         /// <summary>What read_session reads: Codex's session file, Antigravity's transcript.jsonl.</summary>
         public string? Transcript;
         public string? LastReply;
-        public DateTime LastSearch = DateTime.MinValue;
+        public DateTime NextSearch = DateTime.MinValue;
+        public TimeSpan SearchGap = FirstSearchGap;
+        /// <summary>Antigravity: the conversations its subagents run in.</summary>
+        public readonly HashSet<string> Subagents = new(StringComparer.OrdinalIgnoreCase);
         /// <summary>Antigravity: a hook has fired in this run of the tab, so hooks will also end what its log starts.</summary>
         public bool HooksSeen;
         /// <summary>Antigravity: its log says it can't build the agent the session runs as.</summary>
@@ -67,6 +72,9 @@ public sealed class AgentMonitor
     /// hook from it or its subagents, before Agmen takes it as idle after all.
     /// </summary>
     private static readonly TimeSpan PendingWorkTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>How soon to look again for a session's file, doubling up to <see cref="LongestSearchGap"/>: a deleted one never comes.</summary>
+    private static readonly TimeSpan FirstSearchGap = TimeSpan.FromSeconds(3), LongestSearchGap = TimeSpan.FromMinutes(1);
 
     /// <summary>On a first read of a long session, only its last few megabytes matter for status.</summary>
     private const long TailBytes = 4 * 1024 * 1024;
@@ -129,13 +137,14 @@ public sealed class AgentMonitor
                         {
                             t.File = t.Transcript = null;
                             t.Offset = 0;
-                            t.LastSearch = DateTime.MinValue;
+                            t.NextSearch = DateTime.MinValue;
                             t.LastReply = null;
                             t.TurnsCompleted = 0;
                             t.InputTokens = t.CachedTokens = t.OutputTokens = 0;
                         }
                     }
-                    t.Status = "idle";
+                    // The session file and the terminal give the time a turn ended; this can come seconds later.
+                    t.Become("idle", t.StatusSince);
                     t.TurnsCompleted = Math.Max(t.TurnsCompleted, 1);
                     t.LastReply = Str(payload, "last-assistant-message") ?? t.LastReply;
                     break;
@@ -143,13 +152,14 @@ public sealed class AgentMonitor
                     t.HooksSeen = true;
                     // agy runs each subagent in a conversation of its own, in the same process, and
                     // their hooks come here too. Only the tab's own conversation says what the tab is
-                    // doing. Another one that reports while it is at work is its subagent; one that
-                    // reports while it is idle is a conversation the user switched to.
+                    // doing. Another one that reports while it is at work is its subagent, also once
+                    // the user has stopped the turn; any other is a conversation the user switched to.
                     if (Str(payload, "conversationId") is { Length: > 0 } conversation)
                     {
                         if (t.SessionId is { } own && conversation != own)
                         {
-                            if (t.Status is "busy" or "waiting") break;
+                            if (t.Status is "busy" or "waiting") t.Subagents.Add(conversation);
+                            if (t.Subagents.Contains(conversation)) break;
                             t.Transcript = null;
                         }
                         t.SessionId = conversation;
@@ -161,7 +171,7 @@ public sealed class AgentMonitor
                     t.Model = Str(payload, "modelName") ?? t.Model;
                     if (evt == "PreInvocation")
                     {
-                        t.Status = "busy";
+                        t.Become("busy");
                         t.PendingWork = false;
                     }
                     else if (evt == "Stop")
@@ -173,12 +183,12 @@ public sealed class AgentMonitor
                             t.PendingWork = true;
                         else
                         {
-                            t.Status = "idle";
+                            t.Become("idle");
                             t.PendingWork = false;
                             t.TurnsCompleted++;
                         }
                     }
-                    else if (evt == "SessionStart" && t.Status.Length == 0) t.Status = "idle";
+                    else if (evt == "SessionStart" && t.Status.Length == 0) t.Become("idle");
                     break;
             }
         }
@@ -219,6 +229,7 @@ public sealed class AgentMonitor
         Status = t.Status.Length == 0 ? "idle" : t.Status,
         StartedAt = new DateTimeOffset(tab.StartedAt),
         UpdatedAt = DateTimeOffset.Now,
+        StatusSince = t.StatusSince,
         Model = t.Model,
         ContextTokens = t.ContextTokens,
         ContextWindow = t.ContextWindow,
@@ -320,8 +331,11 @@ public sealed class AgentMonitor
     {
         if (t.File is null)
         {
-            if (DateTime.UtcNow - t.LastSearch < TimeSpan.FromSeconds(3)) return;
-            t.LastSearch = DateTime.UtcNow;
+            if (DateTime.UtcNow < t.NextSearch) return;
+            t.NextSearch = DateTime.UtcNow + t.SearchGap;
+            // A known session's file is there, or it is gone and every look goes through all the folders.
+            // A new one's comes with its first message, in today's.
+            if (t.SessionId is not null && t.SearchGap < LongestSearchGap) t.SearchGap *= 2;
             t.File = t.SessionId is { } id ? FindCodexFile(id) : ClaimCodexFile(tab, t);
             if (t.File is null) return;
             t.Transcript = t.File;
@@ -370,8 +384,10 @@ public sealed class AgentMonitor
     private static void ApplyCodexTerminal(AgentTabRef tab, Track t)
     {
         if (tab.TerminalStatus is not { Length: > 0 } status) return;
+        if (status == t.TerminalStatus && status == t.Status) return;
         if (status != t.TerminalStatus) t.LastActivity = DateTimeOffset.Now;
-        t.TerminalStatus = t.Status = status;
+        t.TerminalStatus = status;
+        if (status != t.Status) t.Become(status);
     }
 
     private static void ApplyCodex(string line, Track t)
@@ -398,19 +414,19 @@ public sealed class AgentMonitor
                 switch (Str(p, "type"))
                 {
                     case "task_started":
-                        if (!earlierRun) t.Status = "busy";
+                        if (!earlierRun) t.Become("busy", at);
                         if (Long(p, "model_context_window") is > 0 and var window) t.ContextWindow = window;
                         break;
                     case "task_complete":
-                        t.Status = "idle";
+                        t.Become("idle", at);
                         t.TurnsCompleted++;
                         t.LastReply = Str(p, "last_agent_message") ?? t.LastReply;
                         break;
                     case "turn_aborted":
-                        t.Status = "idle";
+                        t.Become("idle", at);
                         break;
                     case "exec_approval_request" or "apply_patch_approval_request" or "request_user_input":
-                        if (!earlierRun) t.Status = "waiting";
+                        if (!earlierRun) t.Become("waiting", at);
                         break;
                     case "token_count" when p.TryGetProperty("info", out var info) && info.ValueKind == JsonValueKind.Object:
                         if (info.TryGetProperty("last_token_usage", out var last) && Long(last, "input_tokens") is { } input)
@@ -444,13 +460,13 @@ public sealed class AgentMonitor
         if (t.PendingWork && t.LastActivity is { } last && DateTimeOffset.Now - last > PendingWorkTimeout)
         {
             t.PendingWork = false;
-            t.Status = "idle";
+            t.Become("idle");
             t.TurnsCompleted++;
         }
         if (t.File is null)
         {
-            if (DateTime.UtcNow - t.LastSearch < TimeSpan.FromSeconds(3)) return;
-            t.LastSearch = DateTime.UtcNow;
+            if (DateTime.UtcNow < t.NextSearch) return;
+            t.NextSearch = DateTime.UtcNow + FirstSearchGap;
             t.File = ClaimAntigravityLog(tab, t);
             if (t.File is null) return;
         }
@@ -501,11 +517,11 @@ public sealed class AgentMonitor
         if (!t.HooksSeen) return;
         // A tool that needs the user's OK, or a question the agent asks them (ask_question).
         if (line.Contains("Surfacing tool confirmation", StringComparison.Ordinal)
-            || line.Contains("Surfacing ask_question", StringComparison.Ordinal)) t.Status = "waiting";
-        else if (line.Contains("Responding to tool confirmation", StringComparison.Ordinal)) t.Status = "busy";
+            || line.Contains("Surfacing ask_question", StringComparison.Ordinal)) t.Become("waiting");
+        else if (line.Contains("Responding to tool confirmation", StringComparison.Ordinal)) t.Become("busy");
         else if (line.Contains("Cancelling in-progress response", StringComparison.Ordinal))
         {
-            t.Status = "idle";
+            t.Become("idle");
             t.PendingWork = false;
         }
         else return;

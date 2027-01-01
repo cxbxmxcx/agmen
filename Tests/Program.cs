@@ -64,6 +64,7 @@ internal static class Program
             ("identity", null, IdentityChecks.Run),
             ("antigravity-hooks", null, AntigravityHookChecks.Run),
             ("activity", null, SessionActivityChecks.Run),
+            ("turns", null, TurnChecks.Run),
             ("routing", null, WorkspaceRoutingChecks.Run),
             ("codex-identity", null, CodexIdentityChecks.Run),
             ("codex-state", null, CodexStateChecks.Run),

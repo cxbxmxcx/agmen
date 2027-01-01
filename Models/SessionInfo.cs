@@ -15,6 +15,8 @@ public sealed class SessionInfo
     public string Version { get; init; } = "";
     public DateTimeOffset StartedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
+    /// <summary>When the status last changed, which tells of a turn too short to be seen in a poll.</summary>
+    public DateTimeOffset? StatusSince { get; init; }
 
     // From the working directory's git repo
     public string? GitBranch { get; set; }

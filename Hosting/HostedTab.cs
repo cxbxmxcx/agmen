@@ -232,7 +232,8 @@ public sealed class HostedTab : INotifyPropertyChanged
         };
         ctl.SetValue(EasyTerminalControl.WorkingDirectoryProperty, Cwd);
         ctl.Theme = Campbell;
-        ctl.ConPTYTerm.InterceptOutputToUITerminal = WatchOutput;
+        // What a terminal still writes as it closes says nothing about the one after it.
+        ctl.ConPTYTerm.InterceptOutputToUITerminal = (ref Span<char> output) => { if (Terminal == ctl) WatchOutput(ref output); };
         // The library starts two output readers and keeps whichever runs first. When its start
         // thread wins, that thread never gets to close the console host, so every ended session
         // left an OpenConsole.exe behind. Hold the start thread until the terminal's reader runs,
@@ -580,13 +581,23 @@ public sealed class HostedTab : INotifyPropertyChanged
         if (activity is not null) _activityAt = activity;
 
         var status = info.EffectiveStatus;
+        // A turn can start and end between two polls: the status changed since Agmen typed a message in,
+        // and the session rests as it did before. Only the end of a background command does that too.
+        if (_deliveredAt is { } typed && AtRest(_lastStatus) && AtRest(status) && info.StatusSince?.LocalDateTime > typed
+            && !(_lastStatus == "shell" && status == "idle")) Follow("busy", since: typed);
+        return Follow(status, since: info.StatusSince?.LocalDateTime ?? DateTime.Now);
+    }
+
+    /// <summary>Take the session's status one step further. Returns what to alert the user to, if anything.</summary>
+    private string? Follow(string status, DateTime since)
+    {
         if (status != _lastStatus) ActivityVersion++;
         string? alert = null;
         if (status == "busy" && _lastStatus != "busy")
         {
             _busyIsWork = _seenAtRest;
-            // A turn began, so whatever the user had typed has been sent.
-            _userDraft = false;
+            // A turn began, so whatever the user had typed before it has been sent.
+            _userDraft = _userDraft && _lastKeyAt > since;
             _typedNotSent = false;
             // Started by a message Agmen typed in, or else by the user.
             _turnStartedBy = _deliveredAt is not null ? _deliveredOrigin ?? "user" : "user";
@@ -850,7 +861,11 @@ public sealed class HostedTab : INotifyPropertyChanged
     /// </summary>
     public bool TryDeliver(bool force = false)
     {
-        if (_outbox.RemoveAll(m => m.CanDeliver?.Invoke() == false) > 0) RaiseQueue();
+        if (_outbox.RemoveAll(m => m.CanDeliver?.Invoke() == false) is > 0 and var dropped)
+        {
+            Log.Write($"tab {ShortId}: dropped {dropped} queued message(s): the sessions they were between have moved or closed");
+            RaiseQueue();
+        }
         if (_outbox.Count == 0 || State != TabState.Running || Terminal is not { } ctl) return false;
         var now = DateTime.Now;
         if (_deliveredAt is { } at)
@@ -880,19 +895,21 @@ public sealed class HostedTab : INotifyPropertyChanged
     }
 
     private DateTime _draftCheckedAt = DateTime.MinValue;
+    private long _draftCheckedVersion;
+    private DateTime _lastKeyAt = DateTime.MinValue;
     private bool _draftChecking;
 
     /// <summary>
     /// A key the user pressed here since the last turn began holds queued messages, in case
-    /// something is half-typed in the prompt. A key doesn't say whether text is left, so while a
-    /// message waits on that alone, look at the input box itself every few seconds and let the
-    /// message go once the box is empty. Call it on the UI thread, after a poll.
+    /// something is half-typed in the prompt. A key doesn't say whether text is left, so look at
+    /// the input box itself once it was pressed, and every few seconds while a message waits on
+    /// that alone, and let the message go once the box is empty. Call it on the UI thread, after a poll.
     /// </summary>
     public async void CheckDraft()
     {
-        if (!_userDraft || _outbox.Count == 0 || _draftChecking || State != TabState.Running
-            || !AtRest(_lastStatus) || _deliveredAt is not null) return;
-        if (DateTime.UtcNow - _draftCheckedAt < TimeSpan.FromSeconds(4)) return;
+        if (!_userDraft || Agent != AgentKind.Claude || _outbox.Count == 0 && _draftCheckedVersion == _userInputVersion   // the only box it can read
+            || _draftChecking || State != TabState.Running || !AtRest(_lastStatus) || _deliveredAt is not null) return;
+        if (DateTime.UtcNow - _draftCheckedAt < TimeSpan.FromSeconds(4) || DateTime.Now - _lastKeyAt < TimeSpan.FromSeconds(1)) return;
         var terminal = TerminalWindow;
         if (terminal == IntPtr.Zero) return;
         _draftCheckedAt = DateTime.UtcNow;
@@ -903,11 +920,13 @@ public sealed class HostedTab : INotifyPropertyChanged
         {
             // The terminal answers UI Automation on the UI thread, so ask from another one.
             var rows = await Task.Run(() => TerminalText.LastRows(terminal, 60));
-            if (rows is null || PromptInput.IsEmpty(agent, rows) != true) return;
+            if (rows is null) return;
+            _draftCheckedVersion = inputVersion;
+            if (PromptInput.IsEmpty(agent, rows) != true) return;
             if (inputVersion != _userInputVersion || !_userDraft || !AtRest(_lastStatus)) return;
             _userDraft = false;
             _typedNotSent = false;
-            Log.Write($"tab {ShortId}: the prompt is empty, so the {_outbox.Count} held message(s) can go in");
+            if (HasQueued) Log.Write($"tab {ShortId}: the prompt is empty, so the {_outbox.Count} held message(s) can go in");
             Raise(string.Empty);
             RaiseQueue();
             TryDeliver();
@@ -932,14 +951,17 @@ public sealed class HostedTab : INotifyPropertyChanged
 
     /// <summary>
     /// The user pressed a key that reached this terminal. Anything but Enter and the modifiers
-    /// may leave text in Claude's prompt; Ctrl+C clears it.
+    /// may leave text in the prompt; Ctrl+C clears it. So does Enter, except after a backslash in
+    /// Claude Code, where it adds a line: there <see cref="CheckDraft"/> looks at the prompt itself.
     /// </summary>
     public void NoteUserKey(bool clearsInput, bool submitted = false)
     {
         _userInputVersion++;
+        _lastKeyAt = DateTime.Now;
         ActivityVersion++;
         if (submitted && _userDraft) HasConversationInput = true;
         if (submitted || clearsInput) _typedNotSent = false;
+        if (submitted && Agent == AgentKind.Claude) return;
         bool before = _userDraft;
         _userDraft = !clearsInput;
         if (before != _userDraft) RaiseQueue();

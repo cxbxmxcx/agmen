@@ -32,6 +32,15 @@ internal static class AntigravityHookChecks
         if (state?.SessionId != main) throw new Exception("A subagent's hooks took over an Antigravity tab's conversation.");
         if (state.TurnsCompleted != 1) throw new Exception($"An Antigravity turn with a subagent counted as {state.TurnsCompleted} turns.");
 
+        // The user stops the turn while its subagent works on: the subagent's last hooks come when the tab is idle.
+        Hook("PreInvocation", main);
+        Hook("PreInvocation", sub);
+        Hook("Stop", main, fullyIdle: true);
+        Hook("PreInvocation", sub);
+        Hook("Stop", sub, fullyIdle: true);
+        Expect("idle", "after its stopped turn's subagent is done");
+        if (monitor.StateOf(tab.Id)?.SessionId != main) throw new Exception("A stopped turn's subagent took over an Antigravity tab.");
+
         // A conversation that reports while the tab is idle is one the user switched to.
         string next = Guid.NewGuid().ToString();
         Hook("SessionStart", next);

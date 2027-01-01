@@ -80,7 +80,7 @@ public static class SharingChecks
         tabs.Add(sender);
         var beforeEnd = FreshGuard();
         recipient.MarkEnded(null);
-        Check(!beforeEnd(), "Ending the recipient invalidates delivery.");
+        Check(beforeEnd(), "A message waits for a recipient that ended or restarts.");
         Refused(recipient.Title, "Selected excerpt.");
     }
 
