@@ -146,7 +146,7 @@ internal static class InspectChecks
             "Codex: from the repository root down, an override in place of its folder's file");
         var agy = SessionInspection.InstructionFiles(AgentKind.Antigravity, folder, null, home);
         Check(agy.Select(f => Path.GetRelativePath(root, f.Path)).SequenceEqual([@"home\.gemini\GEMINI.md", @"repo\AGENTS.md", @"repo\src\AGENTS.md", @"repo\src\app\GEMINI.md"]), "Antigravity: GEMINI.md and AGENTS.md");
-        Check(SessionInspection.ClaudeSlug(@"C:\AI-workspace\Agmen") == "C--AI-workspace-Agmen", "Claude's project folder name");
+        Check(SessionInspection.ClaudeSlug(@"C:\src\web-shop_2.0") == "C--src-web-shop-2-0", "Claude's project folder name");
     }
 
     private static void Shelved()
