@@ -60,7 +60,7 @@ public partial class WorkspaceWindow
     internal void SetPlugin(string? id)
     {
         if (id == ActivePlugin?.Id) return;
-        if (Run is { } run && !Confirm($"The workflow run '{run.Title}' belongs to {ActivePlugin!.Name}. Switch plugins? The run stays saved, and comes back if you switch back.", "Workspace plugin"))
+        if (Run is { } run && !Confirm($"The workflow run '{run.Title}' belongs to {ActivePlugin!.Name}. Switch plugins?\n\nThe run stays saved, and comes back if you switch back.", "Workspace plugin", "Switch"))
             return;
         var plugin = Load(id);
         if (id is not null && plugin is null)
@@ -75,8 +75,8 @@ public partial class WorkspaceWindow
         SaveNow();
         WorkflowUpdated();
         if (Primary is { State: TabState.Running or TabState.Starting } primary
-            && Confirm($"{(plugin is null ? "The plugin is off" : $"{plugin.Name} is on")}. Restart the primary now, so it {(plugin is null ? "drops" : "learns")} the workflow? "
-                       + "It continues the same conversation. Sessions started from now on get the plugin's tools.", "Workspace plugin"))
+            && Confirm($"{(plugin is null ? "The plugin is off" : $"{plugin.Name} is on")}. Restart the primary now, so it {(plugin is null ? "drops" : "learns")} the workflow?\n\n"
+                       + "It continues the same conversation. Sessions started from now on get the plugin's tools.", "Workspace plugin", "Restart it", "Not now"))
             RestartTabs([primary]);
     }
 
@@ -290,7 +290,7 @@ public partial class WorkspaceWindow
             Notice($"{plugin.Name} {plugin.Version} is updated. Restart the primary to give it the new instructions.");
             return;
         }
-        if (Confirm($"{plugin.Name} {plugin.Version} is added to this workspace. Run it now?", "Workspace plugin"))
+        if (Confirm($"{plugin.Name} {plugin.Version} is added to this workspace. Run it now?", "Workspace plugin", "Run it", "Not now"))
             SetPlugin(plugin.Id);
     }
 
@@ -300,7 +300,7 @@ public partial class WorkspaceWindow
         var what = entry.From == PluginCatalog.Source.Copy
             ? "Its copy in this workspace goes to the Recycle Bin."
             : $"Its folder stays where it is ({entry.Folder}).";
-        if (!Confirm($"Remove {name} from this workspace? {what}", "Workspace plugin")) return;
+        if (!Confirm($"Remove {name} from this workspace?\n\n{what}", "Workspace plugin", "Remove")) return;
         if (entry.Plugin?.Id == ActivePlugin?.Id) SetPlugin(null);
         if (ActivePlugin is not null && entry.Plugin?.Id == ActivePlugin.Id) return;   // the user kept it running
         try { PluginCatalog.Remove(entry); }

@@ -624,5 +624,5 @@ public partial class WorkspaceWindow
 
     internal void FlowNotice(string text) => Notice(text);
 
-    internal bool FlowConfirm(string text, string caption) => Confirm(text, caption);
+    internal bool FlowConfirm(string text, string caption) => Confirm(text, caption, "OK");
 }

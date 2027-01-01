@@ -55,7 +55,7 @@ public partial class WorkspaceWindow
         if (tab.ActivityDetail.Length > 0) Add(tab.ActivityDetail, ActivityBrush);
         if (tab.HasQueued) Add($"✉ {tab.QueuedCount} queued");
         Add(SettingsText(tab));
-        if (tab.Session is { ContextPercent: > 0 } s) Add($"context {s.ContextPercent:0}%");
+        if (tab.Session?.ContextText is { } context) Add(context);
         if (tab.IsRunning && tab.LastActivityAt is { } at) Add($"active {Ago(at)}");
 
         PressEnterButton.Visibility = tab.MessageNotSent ? Visibility.Visible : Visibility.Collapsed;

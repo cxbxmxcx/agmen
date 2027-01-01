@@ -102,7 +102,7 @@ public partial class App
             + "Every Agmen workspace closes, the update installs, and the workspaces open again with their sessions, "
             + "which resume their conversations."
             + (busy == 0 ? "" : $"\n\n{busy} session{(busy == 1 ? " is" : "s are")} working here, and that work is interrupted."),
-            "Update Agmen");
+            "Update Agmen", "Update and restart");
         if (!go) return;
         try { Updater.BeginRestart(ready); }
         catch (Exception ex)

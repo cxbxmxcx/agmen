@@ -206,7 +206,7 @@ public partial class App : Application
             if (busy > 0 && !Ask.Confirm(ws,
                     $"{busy} session{(busy == 1 ? " is" : "s are")} still working.\n\n"
                     + "Exiting Agmen stops every session in its tabs. They resume automatically "
-                    + "next time, but work in progress is interrupted.", "Exit Agmen")) return;
+                    + "next time, but work in progress is interrupted.", "Exit Agmen", "Exit")) return;
             ws.ShutdownTabs();
         }
         if (_tray is not null) _tray.Visible = false;

@@ -17,7 +17,7 @@ internal static class TurnChecks
 
         HostedTab Tab(AgentKind agent = AgentKind.Claude, string status = "idle")
         {
-            var tab = new HostedTab(Environment.CurrentDirectory, null, agent: agent);
+            var tab = new HostedTab(Environment.CurrentDirectory, null, agent: agent) { ParentId = parent };
             tab.UpdateFrom(Info(status, start));
             return tab;
         }
@@ -54,6 +54,50 @@ internal static class TurnChecks
         Typed(tab, typedAt, "child");
         Check(tab.UpdateFrom(Info("shell", typedAt.AddSeconds(1.5))) == "finished", "the user hears of a short turn a child's message started");
 
+        // A session that starts with a message rests first, and that is no turn: Antigravity says since when
+        // only once its session is open, the others from the start.
+        foreach (DateTime? restsSince in new DateTime?[] { null, start.AddSeconds(2) })
+        {
+            tab = new HostedTab(Environment.CurrentDirectory, null, agent: AgentKind.Antigravity) { ParentId = parent };
+            message = Typed(tab, start);
+            tab.UpdateFrom(Info("idle", restsSince));
+            tab.UpdateFrom(Info("idle", start.AddSeconds(2)));
+            tab.UpdateFrom(Info("idle", start.AddSeconds(2)));
+            Check(tab.TakeTurnReport() is null && tab.MessageUnderWay && tab.TurnsEnded == 0, $"a start is no turn (rests since {restsSince?.ToString("T") ?? "nobody knows"})");
+            tab.UpdateFrom(Info("busy", start.AddSeconds(4)));
+            tab.UpdateFrom(Info("idle", start.AddSeconds(9)));
+            Check(tab.TakeTurnReport() == (message, "idle") && tab.TurnsEnded == 1, "its first turn is reported when it ends");
+        }
+
+        // Work its parent gave it stays the parent's through a question, a child's report and a turn of its
+        // own, until the user sends something there, and is the user's once it has no parent any more.
+        foreach (var (then, heard) in new (string, bool)[] { ("nothing", false), ("a question", false), ("a child's report", false), ("a turn of its own", false), ("the user's message", true), ("its parent closed", true) })
+        {
+            tab = Tab(AgentKind.Codex);
+            Typed(tab, typedAt);
+            tab.UpdateFrom(Info("busy", typedAt.AddSeconds(1)));
+            if (then == "a question")
+            {
+                tab.UpdateFrom(Info("waiting", typedAt.AddSeconds(5)));
+                tab.NoteUserKey(clearsInput: false);
+                tab.NoteUserKey(clearsInput: true, submitted: true);
+                tab.UpdateFrom(Info("busy", typedAt.AddSeconds(8)));
+            }
+            if (then is "a child's report" or "a turn of its own" or "the user's message")
+            {
+                Check(tab.UpdateFrom(Info("idle", typedAt.AddSeconds(9))) is null, $"no news before {then}");
+                if (then == "a child's report") Typed(tab, typedAt.AddSeconds(10), "child");
+                if (then == "the user's message")
+                {
+                    tab.NoteUserKey(clearsInput: false);
+                    tab.NoteUserKey(clearsInput: true, submitted: true);
+                }
+                tab.UpdateFrom(Info("busy", typedAt.AddSeconds(12)));
+            }
+            if (then == "its parent closed") tab.ParentId = null;
+            Check(tab.UpdateFrom(Info("idle", typedAt.AddSeconds(20))) == (heard ? "finished" : null), $"after {then}, {(heard ? "it is" : "it isn't")} the user's turn");
+        }
+
         // A background command that ends changes the status too, without a turn.
         tab = Tab(status: "shell");
         Typed(tab, typedAt);
@@ -65,6 +109,20 @@ internal static class TurnChecks
         {
             tab = new HostedTab(Environment.CurrentDirectory, null, agent: agent);
             Check(tab.UpdateFrom(Info("waiting", start)) == "waiting" && tab.UpdateFrom(Info("waiting", start)) is null, $"the user hears of a question {agent} starts with, once");
+        }
+
+        // A badge goes once it no longer holds: a question that was answered elsewhere, or a turn that goes on.
+        foreach (var (kind, status, workGoesOn, stays) in new[]
+                 {
+                     ("waiting", "waiting", false, true), ("waiting", "idle", false, false), ("waiting", "busy", true, false), ("finished", "idle", false, true),
+                     ("finished", "idle", true, false), ("ended", "idle", true, true)
+                 })
+        {
+            tab = Tab(status: status);
+            typeof(HostedTab).GetProperty(nameof(HostedTab.State))!.SetValue(tab, TabState.Running);
+            tab.Flag(kind);
+            tab.ClearStaleBadge(workGoesOn);
+            Check(tab.NeedsAttention == stays, $"a {kind} badge on a session that is {status}");
         }
 
         // In Claude Code, Enter after a backslash only adds a line; elsewhere Enter sends the draft.
@@ -123,7 +181,8 @@ internal static class TurnChecks
         }
     }
 
-    private static SessionInfo Info(string status, DateTime since) => new() { Status = status, UpdatedAt = since, StatusSince = since };
+    private static SessionInfo Info(string status, DateTime? since) =>
+        new() { Status = status, UpdatedAt = since is { } at ? at : default(DateTimeOffset), StatusSince = since };
 
     private static void Check(bool condition, string what)
     {

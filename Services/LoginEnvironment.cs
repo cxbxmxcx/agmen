@@ -53,6 +53,9 @@ public static class LoginEnvironment
                 if (Environment.GetEnvironmentVariable(key) is { } value) target[key] = value;
                 else target.Remove(key);
             }
+            // Agmen's own switches count as they were set for this start, or for the account.
+            foreach (var key in new[] { "AGMEN_PROBE", "AGMEN_WORKFLOWS" })
+                if (Environment.GetEnvironmentVariable(key) is { } value) target[key] = value;
 
             int removed = 0;
             foreach (DictionaryEntry e in Environment.GetEnvironmentVariables())

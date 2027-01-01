@@ -259,7 +259,7 @@ public partial class HistoryView : UserControl
     {
         if (subtree.Count > 1 && !Ask.Confirm(Window.GetWindow(this),
                 $"Forget {title} and the {subtree.Count - 1} under it?\n\nThey leave Agmen's history. The agents keep the conversations.",
-                "Forget sessions")) return;
+                "Forget sessions", "Forget")) return;
         SessionHistory.Forget(subtree);
     }
 

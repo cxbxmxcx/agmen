@@ -74,7 +74,7 @@ public partial class WorkspaceWindow
               + "sessions of any agent when you ask it to, and keeps an eye on all your sessions. "
               + $"It uses your {name} plan like any other session."
             : null;
-        if (question is not null && !Confirm(question, "Primary session")) return;
+        if (question is not null && !Confirm(question, "Primary session", "Start")) return;
 
         // The same conversation keeps its place at the top of the tree, so History can put the
         // sessions that closed with it back under it.

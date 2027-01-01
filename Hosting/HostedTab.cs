@@ -260,6 +260,7 @@ public sealed class HostedTab : INotifyPropertyChanged
         _screenTail = "";
         _lastStatus = null;
         _seenAtRest = false;
+        _statusSince = null;
         _busyIsWork = false;
         _startedAt = DateTime.Now;
         _userDraft = false;
@@ -274,7 +275,7 @@ public sealed class HostedTab : INotifyPropertyChanged
             _deliveredAt = DateTime.Now;
             _deliveredOrigin = "parent";
         }
-        _turnStartedBy = "user";
+        _turnStartedBy = _workFrom = "user";
         // Kept in case agy refuses the agent and the session has to start again with its first message.
         _firstPrompt = _promptOnCommandLine;
         _firstPromptReportTo = ReportFirstPromptTo;
@@ -583,11 +584,14 @@ public sealed class HostedTab : INotifyPropertyChanged
         if (activity is not null) _activityAt = activity;
 
         var status = info.EffectiveStatus;
-        // A turn can start and end between two polls: the status changed since Agmen typed a message in,
-        // and the session rests as it did before. Only the end of a background command does that too.
-        if (_deliveredAt is { } typed && AtRest(_lastStatus) && AtRest(status) && info.StatusSince?.LocalDateTime > typed
+        // A turn can start and end between two polls: the session rests as it did before, but since a
+        // later time, after Agmen typed a message in. The end of a background command does that too, and
+        // the first time an agent says since when it rests, as it starts, tells nothing.
+        var (restedSince, since) = (_statusSince, info.StatusSince?.LocalDateTime);
+        _statusSince = since;
+        if (_deliveredAt is { } typed && AtRest(_lastStatus) && AtRest(status) && since > typed && restedSince is not null && since != restedSince
             && !(_lastStatus == "shell" && status == "idle")) Follow("busy", since: typed);
-        return Follow(status, since: info.StatusSince?.LocalDateTime ?? DateTime.Now);
+        return Follow(status, since: since ?? DateTime.Now);
     }
 
     /// <summary>Take the session's status one step further. Returns what to alert the user to, if anything.</summary>
@@ -601,10 +605,15 @@ public sealed class HostedTab : INotifyPropertyChanged
             // A turn began, so whatever the user had typed before it has been sent.
             _userDraft = _userDraft && _lastKeyAt > since;
             _typedNotSent = false;
-            // Started by a message Agmen typed in, or else by the user.
-            _turnStartedBy = _deliveredAt is not null ? _deliveredOrigin ?? "user" : "user";
-            if (_deliveredAt is not null)
+            // Started by a message Agmen typed in, or else by the user, unless it goes on after a question.
+            if (_deliveredAt is null)
             {
+                if (_lastStatus != "waiting") _turnStartedBy = "user";
+            }
+            else
+            {
+                _turnStartedBy = _deliveredOrigin ?? "user";
+                if (_turnStartedBy == "parent") _workFrom = "parent";
                 _deliveredAt = null;
                 _inFlightStarted = _inFlight is not null;
             }
@@ -615,8 +624,8 @@ public sealed class HostedTab : INotifyPropertyChanged
         else if (status == "waiting" && _lastStatus != "waiting") alert = "waiting";
         // A turn can also end while it waits on the user: they cancel it, or dismiss its question.
         else if (_lastStatus == "waiting" && AtRest(status) && _busyIsWork) alert = "finished";
-        // A turn its parent started is the parent's to follow up, not the user's.
-        if (alert == "finished" && _turnStartedBy == "parent") alert = null;
+        // Work its parent gave it is the parent's to follow up, not the user's.
+        if (alert == "finished" && _workFrom == "parent" && ParentId is not null) alert = null;
         if (_lastStatus is "busy" or "waiting" && AtRest(status)) TurnsEnded++;
         if (_lastStatus is "busy" or "waiting" && AtRest(status) && _inFlight is not null && _inFlightStarted)
         {
@@ -790,11 +799,15 @@ public sealed class HostedTab : INotifyPropertyChanged
     // message in Claude's prompt, and typing into it would mangle both.
     private bool _userDraft;
     private DateTime _restSince = DateTime.MaxValue;
+    private DateTime? _statusSince;
     private DateTime? _deliveredAt;
     // Who typed in the message that went in last ("parent", "child" or "agmen"), and who started
     // the turn under way or just over: that sender, or "user".
     private string? _deliveredOrigin;
     private string _turnStartedBy = "user";
+    // Who gave the session the work it is on: "parent" or "user". A child's report, an answer to its
+    // question or a command that ends starts a turn too, but only carries that work on.
+    private string _workFrom = "user";
     private OutboxMessage? _inFlight;
     private bool _inFlightStarted;
     private (OutboxMessage Message, string Outcome)? _turnReport;
@@ -968,7 +981,11 @@ public sealed class HostedTab : INotifyPropertyChanged
         _userInputVersion++;
         _lastKeyAt = DateTime.Now;
         ActivityVersion++;
-        if (submitted && _userDraft) HasConversationInput = true;
+        if (submitted && _userDraft)
+        {
+            HasConversationInput = true;
+            if (_lastStatus != "waiting") _workFrom = "user";
+        }
         if (submitted || clearsInput) _typedNotSent = false;
         if (submitted && Agent == AgentKind.Claude) return;
         bool before = _userDraft;
@@ -1267,6 +1284,8 @@ public sealed class HostedTab : INotifyPropertyChanged
     /// <summary>Indents a child's card under its parent's.</summary>
     public Thickness TreeMargin => new(_depth * 16, 0, 0, 6);
     public Visibility ChildMarkVisibility => _depth > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Antigravity doesn't say how much its model's context holds, so there is nothing to draw the bar against.</summary>
+    public Visibility ContextBarVisibility => Agent == AgentKind.Antigravity ? Visibility.Collapsed : Visibility.Visible;
     public Visibility ChildToggleVisibility => _childCount > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string ChildToggleText => (_collapsed ? "▸ " : "▾ ") + _childCount;
 
@@ -1425,12 +1444,13 @@ public sealed class HostedTab : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Take down a "your turn" badge that no longer holds: the session is working again, or
-    /// sessions under it are. Badges asking the user for something stay.
+    /// Take down a badge that no longer holds: "your turn" once the session works again, or work it
+    /// started does, and a question once the agent isn't asking it any more, as when it was answered
+    /// on a phone.
     /// </summary>
-    public void ClearYourTurn()
+    public void ClearStaleBadge(bool workGoesOn)
     {
-        if (_needsAttention && _attentionKind is "finished" or null) NeedsAttention = false;
+        if (_attentionKind is "finished" or null ? workGoesOn : _attentionKind is "waiting" or "trust" && !IsWaiting) NeedsAttention = false;
     }
 
     public string AttentionText => _attentionKind switch

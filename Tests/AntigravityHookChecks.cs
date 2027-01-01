@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Text.Json.Nodes;
 using Agmen.Agents;
 using Agmen.Services;
@@ -51,6 +52,7 @@ internal static class AntigravityHookChecks
         Expect("busy", "in a conversation the user switched to");
         if (monitor.StateOf(tab.Id)?.SessionId != next) throw new Exception("An Antigravity tab didn't follow a conversation the user switched to.");
 
+        Tokens();
         HookPath();
 
         void Hook(string evt, string conversation, bool? fullyIdle = null)
@@ -64,6 +66,36 @@ internal static class AntigravityHookChecks
         {
             var seen = monitor.Poll([tab], tab.StartedAt)[tab.Id].Status;
             if (seen != status) throw new Exception($"An Antigravity tab showed {seen} {when}, not {status}.");
+        }
+    }
+
+    /// <summary>A conversation's tokens come from its transcript, a line at a time, and start over with another conversation.</summary>
+    private static void Tokens()
+    {
+        var type = typeof(AgentMonitor).GetNestedType("Track", BindingFlags.NonPublic)!;
+        var track = Activator.CreateInstance(type)!;
+        var count = typeof(AgentMonitor).GetMethod("CountAntigravityTokens", BindingFlags.NonPublic | BindingFlags.Static)!;
+        string first = Path.Combine(AppPaths.DataDir, "agy first.jsonl"), second = Path.Combine(AppPaths.DataDir, "agy second.jsonl");
+        File.WriteAllText(first, """
+            {"type":"USER_INPUT","content":"about \"input_tokens\""}
+            {"type":"PLANNER_RESPONSE","input_tokens":11430,"cache_read_tokens":0,"output_tokens":628}
+            {"type":"GENERIC","content":"a result"}
+            {"type":"PLANNER_RESPONSE","input_tokens":2110,"cache_read_tokens":11078,"output_tokens":139}
+
+            """.ReplaceLineEndings("\n"));
+        Expect(first, 13188, 13540, 11078, 767);
+        File.AppendAllText(first, "{\"type\":\"PLANNER_RESPONSE\",\"input_tokens\":20,");
+        Expect(first, 13188, 13540, 11078, 767);
+        File.AppendAllText(first, "\"cache_read_tokens\":13000,\"output_tokens\":1}\n{\"type\":\"PLANNER_RESPONSE\"}\n");
+        Expect(first, 13020, 13560, 24078, 768);
+        File.WriteAllText(second, "{\"type\":\"PLANNER_RESPONSE\",\"input_tokens\":5,\"output_tokens\":2}\n");
+        Expect(second, 5, 5, 0, 2);
+
+        void Expect(string file, params long[] expected)
+        {
+            count.Invoke(null, [file, track]);
+            var seen = new[] { "ContextTokens", "InputTokens", "CachedTokens", "OutputTokens" }.Select(n => (long)type.GetField(n)!.GetValue(track)!).ToArray();
+            if (!seen.SequenceEqual(expected)) throw new Exception($"Antigravity's tokens are {string.Join(", ", seen)}, not {string.Join(", ", expected)}.");
         }
     }
 

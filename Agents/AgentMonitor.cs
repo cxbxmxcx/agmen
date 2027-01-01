@@ -63,6 +63,9 @@ public sealed class AgentMonitor
         public bool AgentRefused;
         /// <summary>Antigravity: its conversation stopped to wait on a subagent and carries on by itself.</summary>
         public bool PendingWork;
+        /// <summary>Antigravity: the transcript its token counts come from, and how far it is read.</summary>
+        public string? Counted;
+        public long CountedTo;
         /// <summary>Codex: the state it last announced in the terminal, which says more than its session file.</summary>
         public string? TerminalStatus;
     }
@@ -477,6 +480,7 @@ public sealed class AgentMonitor
             t.Become("idle");
             t.TurnsCompleted++;
         }
+        if (t.Transcript is { } transcript && File.Exists(transcript)) CountAntigravityTokens(transcript, t);
         if (t.File is null)
         {
             if (DateTime.UtcNow < t.NextSearch) return;
@@ -485,6 +489,32 @@ public sealed class AgentMonitor
             if (t.File is null) return;
         }
         foreach (var line in ReadNewLines(t.File, ref t.Offset)) ApplyAntigravityLog(line, t);
+    }
+
+    /// <summary>Each request to the model is a line with its token counts in the conversation's transcript.</summary>
+    private static void CountAntigravityTokens(string transcript, Track t)
+    {
+        if (t.Counted != transcript)
+        {
+            t.Counted = transcript;
+            t.CountedTo = t.ContextTokens = t.InputTokens = t.CachedTokens = t.OutputTokens = 0;
+        }
+        foreach (var line in ReadNewLines(transcript, ref t.CountedTo))
+        {
+            if (!line.Contains("\"input_tokens\"", StringComparison.Ordinal)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                var row = doc.RootElement;
+                if (Str(row, "type") != "PLANNER_RESPONSE") continue;
+                long fresh = Long(row, "input_tokens") ?? 0, cached = Long(row, "cache_read_tokens") ?? 0;
+                if (fresh + cached > 0) t.ContextTokens = fresh + cached;
+                t.InputTokens += fresh;
+                t.CachedTokens += cached;
+                t.OutputTokens += Long(row, "output_tokens") ?? 0;
+            }
+            catch (JsonException) { /* not a whole line */ }
+        }
     }
 
     private string? ClaimAntigravityLog(AgentTabRef tab, Track t)

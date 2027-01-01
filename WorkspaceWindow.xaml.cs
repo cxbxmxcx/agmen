@@ -232,7 +232,7 @@ public partial class WorkspaceWindow : Window
         }
 
         if (toOpen.Count > OpenWithoutAsking &&
-            !Confirm($"Open {toOpen.Count} sessions as tabs?\n\nEach one starts its own Claude Code process.", "Open sessions"))
+            !Confirm($"Open {toOpen.Count} sessions as tabs?\n\nEach one starts its own Claude Code process.", "Open sessions", "Open"))
             return restarted;
 
         int index = 0;
@@ -455,10 +455,10 @@ public partial class WorkspaceWindow : Window
         var affected = _tabs.Where(t => window.Changed.Contains(t.Agent) && t.State is TabState.Running or TabState.Starting).ToList();
         if (affected.Count == 0) return;
         var question = affected.Count == 1
-            ? $"Restart '{affected[0].Title}' now, so it uses the new settings? It keeps its conversation."
+            ? $"Restart '{affected[0].Title}' now, so it uses the new settings?\n\nIt keeps its conversation."
             : $"Restart the {affected.Count} running sessions of {(window.Changed.Count == 1 ? "that agent" : "those agents")} now, "
-              + "so they use the new settings? Each keeps its conversation.";
-        if (Confirm(question, "Agent settings")) RestartTabs(affected);
+              + "so they use the new settings?\n\nEach keeps its conversation.";
+        if (Confirm(question, "Agent settings", "Restart", "Not now")) RestartTabs(affected);
     }
 
     private void RunConnect(string? reason)
@@ -475,8 +475,9 @@ public partial class WorkspaceWindow : Window
         foreach (var t in stale)
             t.ToolsMissing = $"{AgentProfiles.DisplayName(t.Agent)} is connected now, but this session started before that. Restart it to get Agmen's tools.";
         var names = string.Join(", ", stale.Select(t => $"'{t.Title}'"));
-        if (Confirm($"{names} started before {(stale.Count == 1 ? "its agent was" : "their agents were")} connected. "
-                    + $"Restart {(stale.Count == 1 ? "it" : "them")} now to get Agmen's tools?", "Connect agents"))
+        if (Confirm($"Restart {names} now to get Agmen's tools?\n\n"
+                    + $"{(stale.Count == 1 ? "It started before its agent was" : "They started before their agents were")} connected.",
+                "Connect agents", "Restart", "Not now"))
             RestartTabs(stale);
     }
 
@@ -582,11 +583,9 @@ public partial class WorkspaceWindow : Window
         var working = live.Where(t => t.IsBusy).ToList();
         if (working.Count > 0)
         {
-            var question = live.Count == 1
-                ? $"'{live[0].Title}' is working. Restarting stops its current turn. Restart anyway?"
-                : $"{Names(working)} {(working.Count == 1 ? "is" : "are")} working. Restarting stops "
-                  + $"{(working.Count == 1 ? "its current turn" : "their current turns")}. Restart anyway?";
-            if (!Confirm(question, "Restart")) return;
+            var question = $"{Names(working)} {(working.Count == 1 ? "is" : "are")} still working. Restart anyway?\n\n"
+                           + $"That stops {(working.Count == 1 ? "its current turn" : "their current turns")}.";
+            if (!Confirm(question, "Restart", "Restart")) return;
         }
         var unknown = live.Where(t => t.SessionId is null).ToList();
         if (unknown.Count > 0)
@@ -658,7 +657,7 @@ public partial class WorkspaceWindow : Window
         else question = tab.IsBusy
             ? $"'{tab.Title}' is still working. Close it anyway?\n\nThe conversation is saved, so you can resume it later."
             : null;
-        if (question is not null && !Confirm(question, tab.IsPrimary ? "Close the primary session" : "Close tab")) return;
+        if (question is not null && !Confirm(question, tab.IsPrimary ? "Close the primary session" : "Close tab", "Close")) return;
         if (tab.IsPrimary) RememberPrimarySession(tab);
         // Before the processes stop: a session that hasn't been matched yet still says which it is.
         foreach (var t in below.Prepend(tab)) t.LearnSessionId();
@@ -863,8 +862,7 @@ public partial class WorkspaceWindow : Window
             tab.Session?.SetOutputScale(maxOutput);
             var below = DescendantsOf(tab).ToList();
             tab.SetBelow(below.Count(t => t.IsBusy), below.Count(t => t.State == TabState.Starting), below.Count(t => t.IsWaiting));
-            // A "your turn" badge stops being true once the session, or work it started, is going again.
-            if (tab.IsBusy || RunningBelow(tab) || tab.HasBackgroundCommand) tab.ClearYourTurn();
+            tab.ClearStaleBadge(tab.IsBusy || RunningBelow(tab) || tab.HasBackgroundCommand);
         }
         if (changed) RequestSave();
         FlowTick();
@@ -1264,7 +1262,7 @@ public partial class WorkspaceWindow : Window
         catch (Exception) { /* clipboard busy */ }
     }
 
-    private bool Confirm(string text, string caption) => Ask.Confirm(this, text, caption);
+    private bool Confirm(string text, string caption, string yes, string no = "Cancel") => Ask.Confirm(this, text, caption, yes, no);
 
     // ----------------------------------------------------------- persistence and shutdown
 

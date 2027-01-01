@@ -151,7 +151,7 @@ internal sealed class MemoryWindow : Window
         if (_ws.TabById(_tab) is not { } tab || _lessons.Text.Trim().Length == 0) return;
         var file = Path.Combine(tab.Cwd, WorkingMemory.InstructionsFile(tab.Agent));
         if (!Ask.Confirm(this, $"Add these lessons to {file}, under a heading of their own?\n\nAgents read that file at the start of every session in this folder.",
-                "Add the lessons")) return;
+                "Add the lessons", "Add them")) return;
         try
         {
             Save();

@@ -30,8 +30,10 @@
         <TextBlock Text="Connect agents" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
         <TextBlock x:Name="Reason" Visibility="Collapsed" Margin="0,8,0,0" FontSize="12.5" TextWrapping="Wrap"
                    Foreground="{StaticResource AccentBusy}"/>
-        <TextBlock Margin="0,6,0,14" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"
-                   Text="Antigravity reads Agmen's settings only from its global config. Connect adds Agmen's tool server there, lets its tools run without asking each time, adds the hooks that tell Agmen when Antigravity is working, and adds an agmen agent that carries Agmen's instructions. Disconnect removes exactly that. Outside Agmen they do nothing. Sessions already running pick them up when restarted: right-click the tab and choose Restart session. Claude Code and Codex need nothing here: Agmen passes them its settings when it starts them."/>
+        <TextBlock Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"
+                   Text="Antigravity reads Agmen's settings only from its global config, so Connect adds them there: Agmen's tools, permission to run them without asking, hooks that say when Antigravity is working, and an agmen agent with Agmen's instructions. They do nothing outside Agmen, and Disconnect removes exactly that."/>
+        <TextBlock Margin="0,8,0,14" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"
+                   Text="Restart an Antigravity session that is already running to give it the tools. Claude Code and Codex need nothing here: Agmen passes them its settings when it starts them."/>
 
         <Border Style="{StaticResource AgentCard}">
             <StackPanel>

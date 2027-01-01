@@ -117,7 +117,7 @@ public partial class WorkspaceWindow
     {
         int closed = entries.Count(e => AgentProfiles.Parse(e.Agent) is { } a && TabFor(a, e) is null);
         if (closed > OpenWithoutAsking
-            && !Confirm($"Reopen {closed} sessions?\n\nEach one starts its own agent process.", "Reopen sessions")) return;
+            && !Confirm($"Reopen {closed} sessions?\n\nEach one starts its own agent process.", "Reopen sessions", "Reopen")) return;
         foreach (var agent in entries.Select(e => AgentProfiles.Parse(e.Agent)).OfType<AgentKind>().Distinct()) OfferConnect(agent);
         var live = SessionMonitor.LiveSessionIds();
         var ids = new Dictionary<Guid, Guid>();   // a closed tab's id, and the id of the tab it reopened as

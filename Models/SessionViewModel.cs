@@ -141,6 +141,13 @@ public sealed class SessionViewModel : INotifyPropertyChanged
         { ContextWindow: 0 } => $"context: {FormatTokens(_info.ContextTokens)}",
         _ => $"context: {FormatTokens(_info.ContextTokens)} of {FormatTokens(_info.ContextWindow)} ({ContextPercent:0}% full)",
     };
+    /// <summary>"context 17%", or its size where the agent doesn't say how much fits; null while it is unknown.</summary>
+    public string? ContextText => _info switch
+    {
+        { ContextTokens: 0 } => null,
+        { ContextWindow: 0 } => $"context {FormatTokens(_info.ContextTokens)} tokens",
+        _ => $"context {ContextPercent:0}%",
+    };
     public string OutBarTooltip =>
         $"output tokens generated: {FormatTokens(_info.OutputTokens)} (bar is relative to your largest session)";
 

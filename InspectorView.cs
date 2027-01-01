@@ -184,7 +184,7 @@ public sealed class InspectorView : UserControl
         Fact(grid, "Conversation", d.SessionId ?? _tab.SessionId);
         Fact(grid, "Transcript", d.Transcript is null ? null : $"{d.Transcript}  ({Size(d.TranscriptBytes)})", d.Transcript is { } t ? () => OpenPath(t, select: true) : null);
         Fact(grid, "Started", d.Started is { } s ? $"{s.ToLocalTime():MMM d, h:mm tt}  ({Ago(s)})" : null);
-        Fact(grid, "Turns", d.Turns > 0 ? $"{d.Turns:N0} messages from you or other sessions, {d.Usage.Count:N0} requests to the model" : null);
+        Fact(grid, "Turns", d.Turns > 0 ? $"{d.Turns:N0} {(d.Turns == 1 ? "message" : "messages")} from you or other sessions, {d.Usage.Count:N0} {(d.Usage.Count == 1 ? "request" : "requests")} to the model" : null);
         Fact(grid, "Context", ContextLine(d));
         Fact(grid, "Output", d.OutputTotal > 0 ? $"{d.OutputTotal:N0} tokens written by the model" : null);
         Fact(grid, "Cost", d.CostUsd is { } cost ? $"${cost:N2}, as Claude Code counts it" : null);

@@ -237,6 +237,25 @@
                             </Ellipse>
 
                             <DockPanel Grid.Column="1">
+                                <Button DockPanel.Dock="Right" Content="{Binding ChildToggleText}" Style="{StaticResource GlyphButton}"
+                                        Visibility="{Binding ChildToggleVisibility}" Click="OnCardToggleChildren"
+                                        Margin="6,0,0,0" Padding="5,0" VerticalAlignment="Center"
+                                        ToolTip="Fold this session's children away, or show them"/>
+                                <TextBlock DockPanel.Dock="Left" Text="&#x21B3;" Margin="0,0,4,0" FontSize="12"
+                                           Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"
+                                           Visibility="{Binding ChildMarkVisibility}"/>
+                                <Border DockPanel.Dock="Left" Background="{Binding AgentBrush}" CornerRadius="3" Padding="4,0,4,1"
+                                        Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{Binding AgentBadgeVisibility}">
+                                    <TextBlock Text="{Binding AgentLabel}" FontSize="9" FontWeight="SemiBold" Foreground="#FF15151C"/>
+                                </Border>
+                                <TextBlock x:Name="CardTitle" Text="{Binding DisplayTitle}" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{Binding TitleBrush}" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock Grid.Column="2" Text="{Binding Elapsed}" FontSize="11" Margin="8,0,0,0"
+                                       Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+
+                            <!-- The badges are here, so the name has its line to itself -->
+                            <DockPanel Grid.Row="1" Grid.Column="1" Margin="0,3,0,0">
                                 <Border x:Name="AttentionPill" DockPanel.Dock="Right" Background="{StaticResource AccentBusy}"
                                         CornerRadius="3" Padding="5,0,5,1" Margin="6,0,0,0"
                                         VerticalAlignment="Center" Visibility="Collapsed">
@@ -255,26 +274,9 @@
                                     <TextBlock Text="{Binding QueueText}" FontSize="9.5" FontWeight="SemiBold"
                                                Foreground="#FF15151C"/>
                                 </Border>
-                                <Button DockPanel.Dock="Right" Content="{Binding ChildToggleText}" Style="{StaticResource GlyphButton}"
-                                        Visibility="{Binding ChildToggleVisibility}" Click="OnCardToggleChildren"
-                                        Margin="6,0,0,0" Padding="5,0" VerticalAlignment="Center"
-                                        ToolTip="Fold this session's children away, or show them"/>
-                                <TextBlock DockPanel.Dock="Left" Text="&#x21B3;" Margin="0,0,4,0" FontSize="12"
-                                           Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"
-                                           Visibility="{Binding ChildMarkVisibility}"/>
-                                <Border DockPanel.Dock="Left" Background="{Binding AgentBrush}" CornerRadius="3" Padding="4,0,4,1"
-                                        Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{Binding AgentBadgeVisibility}">
-                                    <TextBlock Text="{Binding AgentLabel}" FontSize="9" FontWeight="SemiBold" Foreground="#FF15151C"/>
-                                </Border>
-                                <TextBlock x:Name="CardTitle" Text="{Binding DisplayTitle}" FontSize="12.5" FontWeight="SemiBold"
-                                           Foreground="{Binding TitleBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding DetailLine}" FontSize="11" Foreground="{StaticResource TextSecondary}"
+                                           TextTrimming="CharacterEllipsis"/>
                             </DockPanel>
-                            <TextBlock Grid.Column="2" Text="{Binding Elapsed}" FontSize="11" Margin="8,0,0,0"
-                                       Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
-
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DetailLine}" FontSize="11"
-                                       Margin="0,3,0,0" Foreground="{StaticResource TextSecondary}"
-                                       TextTrimming="CharacterEllipsis"/>
                             <Button Grid.Row="1" Grid.Column="2" Content="&#x2715;" Style="{StaticResource GlyphButton}"
                                     Margin="8,2,0,0" ToolTip="Close tab" Click="OnCardCloseClick"/>
 
@@ -308,7 +310,7 @@
                                 <ProgressBar Style="{StaticResource ThinBar}"
                                              Value="{Binding Session.ContextPercent, Mode=OneWay, FallbackValue=0}"
                                              Foreground="{Binding Session.CtxBarBrush, FallbackValue={StaticResource AccentIdle}}"
-                                             ToolTip="{Binding Session.CtxBarTooltip}"/>
+                                             ToolTip="{Binding Session.CtxBarTooltip}" Visibility="{Binding ContextBarVisibility}"/>
                                 <ProgressBar Style="{StaticResource ThinBar}" Margin="0,3,0,0"
                                              Value="{Binding Session.OutputPercent, Mode=OneWay, FallbackValue=0}"
                                              Foreground="{Binding Session.OutBarBrush, FallbackValue={StaticResource AccentIdle}}"
