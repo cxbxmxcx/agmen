@@ -118,10 +118,10 @@ public static class AgentSettings
         catch (Exception) { return Array.Empty<string>(); }
     }
 
-    /// <summary>The models Codex lists, from the catalog it caches in ~/.codex/models_cache.json.</summary>
+    /// <summary>The models Codex lists, from the catalog it caches in models_cache.json.</summary>
     private static IReadOnlyList<string> CodexModels()
     {
-        var file = Path.Combine(Home, ".codex", "models_cache.json");
+        var file = Path.Combine(AgentProfiles.CodexHome, "models_cache.json");
         if (!File.Exists(file)) return Array.Empty<string>();
         using var doc = JsonDocument.Parse(File.ReadAllText(file));
         if (!doc.RootElement.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array) return Array.Empty<string>();
@@ -135,10 +135,10 @@ public static class AgentSettings
     public static async Task<IReadOnlyList<string>> LoadAntigravityModels()
     {
         if (_antigravityModels is not null) return _antigravityModels;
-        if (AgentProfiles.Locate(AgentKind.Antigravity) is not { } agy) return Array.Empty<string>();
+        if (AgentCommand.Find(AgentKind.Antigravity) is not { } agy) return Array.Empty<string>();
         try
         {
-            var start = new ProcessStartInfo(agy, "models") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            var start = new ProcessStartInfo(agy.Program, "models") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
             using var process = Process.Start(start)!;
             string output;
             try { output = await process.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(30)); }

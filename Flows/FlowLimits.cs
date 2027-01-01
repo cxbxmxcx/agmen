@@ -112,7 +112,7 @@ internal static class FlowLimits
     {
         try
         {
-            var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex", "config.toml");
+            var file = Path.Combine(AgentProfiles.CodexHome, "config.toml");
             if (!File.Exists(file)) return [];
             return File.ReadLines(file).Select(l => Regex.Match(l.Trim(), @"^\[mcp_servers\.([A-Za-z0-9_-]+)\]$"))
                 .Where(m => m.Success).Select(m => m.Groups[1].Value).Distinct().ToList();

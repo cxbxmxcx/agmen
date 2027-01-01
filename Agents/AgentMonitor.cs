@@ -72,7 +72,7 @@ public sealed class AgentMonitor
     private const long TailBytes = 4 * 1024 * 1024;
 
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    private static readonly string CodexSessions = Path.Combine(Home, ".codex", "sessions");
+    private static string CodexSessions => Path.Combine(AgentProfiles.CodexHome, "sessions");
 
     private readonly object _gate = new();
     private readonly Dictionary<Guid, Track> _tracks = new();
@@ -267,11 +267,10 @@ public sealed class AgentMonitor
         }
     }
 
-    // On Windows codex.js runs the native CLI as the direct child of the terminal's node.exe.
+    // codex.exe is the terminal's own process, or the child of what a package manager starts it with, such as node.
     internal static bool CodexWriterChain(IReadOnlyList<ProcessTree.Node> chain, int terminalPid) =>
-        chain.Count == 2 && chain[1].Pid == terminalPid
-        && string.Equals(chain[0].Name, "codex", StringComparison.OrdinalIgnoreCase)
-        && string.Equals(chain[1].Name, "node", StringComparison.OrdinalIgnoreCase);
+        chain.Count > 0 && string.Equals(chain[0].Name, "codex", StringComparison.OrdinalIgnoreCase)
+        && (chain[0].Pid == terminalPid || chain.Count == 2 && chain[1].Pid == terminalPid);
 
     internal static (string Id, string Path)? OwnedCodexRollout(AgentTabRef tab, IEnumerable<string> candidates,
         Func<string, bool?> heldByCli)
@@ -550,7 +549,7 @@ public sealed class AgentMonitor
     {
         var repo = GitRoot(folder);
         if (repo is null) return true;
-        var config = Path.Combine(Home, ".codex", "config.toml");
+        var config = Path.Combine(AgentProfiles.CodexHome, "config.toml");
         try
         {
             if (!System.IO.File.Exists(config)) return false;

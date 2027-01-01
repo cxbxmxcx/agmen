@@ -1,5 +1,4 @@
 using System.IO;
-using System.Diagnostics;
 using System.Windows.Media;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
@@ -68,78 +67,11 @@ public static class AgentProfiles
         _ => ClaudeBrush,
     };
 
-    /// <summary>
-    /// The installed command, found on PATH: claude.exe, codex.cmd (the npm wrapper), agy.exe.
-    /// Null when the agent isn't installed.
-    /// </summary>
-    public static string? Locate(AgentKind agent) => agent == AgentKind.Codex && CodexStandIn is { } standIn ? standIn : FindOnPath(agent switch
-    {
-        AgentKind.Codex => "codex.cmd",
-        AgentKind.Antigravity => "agy.exe",
-        _ => "claude.exe",
-    });
+    public static bool IsInstalled(AgentKind agent) => AgentCommand.Find(agent) is not null;
 
-    /// <summary>
-    /// A codex.cmd for the tests to launch instead of the installed one. Changing PATH can't do
-    /// this, because a tab rebuilds it from the registry before it starts.
-    /// </summary>
-    internal static string? CodexStandIn { get; set; }
-
-    public static bool IsInstalled(AgentKind agent) => Locate(agent) is not null;
-
-    /// <summary>
-    /// Codex installs from npm as codex.cmd, which runs node on the package's codex.js. Starting
-    /// node directly keeps cmd.exe from re-reading the quotes and percent signs of a first message.
-    /// Returns node.exe and codex.js, or null to fall back to codex.cmd.
-    /// </summary>
-    public static (string Node, string Script)? CodexEntryPoint()
-    {
-        if (Locate(AgentKind.Codex) is not { } cmd) return null;
-        var dir = Path.GetDirectoryName(cmd)!;
-        var script = Path.Combine(dir, "node_modules", "@openai", "codex", "bin", "codex.js");
-        if (!File.Exists(script)) return null;
-        var node = Path.Combine(dir, "node.exe");
-        if (!File.Exists(node)) node = FindOnPath("node.exe") ?? "";
-        return node.Length == 0 ? null : (node, script);
-    }
-
-    private static readonly Dictionary<string, bool> CodexLocalLaunch = new(StringComparer.OrdinalIgnoreCase);
-
-    // Newer Codex versions can attach to a shared daemon, which puts their MCP processes
-    // outside the tab. Older versions run locally and do not recognize --no-daemon.
-    internal static bool SupportsLocalCodex((string Node, string Script) entry)
-    {
-        if (CodexLocalLaunch.TryGetValue(entry.Script, out bool supported)) return supported;
-        try
-        {
-            var start = new ProcessStartInfo(entry.Node) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
-            start.ArgumentList.Add(entry.Script);
-            start.ArgumentList.Add("--help");
-            using var probe = Process.Start(start);
-            if (probe != null)
-            {
-                var output = probe.StandardOutput.ReadToEndAsync();
-                if (!probe.WaitForExit(3000)) probe.Kill(entireProcessTree: true);
-                else supported = probe.ExitCode == 0 && output.GetAwaiter().GetResult().Contains("--no-daemon", StringComparison.Ordinal);
-            }
-        }
-        catch (Exception ex) { Agmen.Services.Log.Write($"Could not check Codex launch options: {ex.Message}"); }
-        return CodexLocalLaunch[entry.Script] = supported;
-    }
-
-    public static string? FindOnPath(string exe)
-    {
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
-        {
-            try
-            {
-                var candidate = Path.Combine(dir.Trim().Trim('"'), exe);
-                if (File.Exists(candidate)) return candidate;
-            }
-            catch (ArgumentException) { /* malformed PATH entry */ }
-        }
-        return null;
-    }
+    /// <summary>The folder Codex keeps its settings and conversations in.</summary>
+    public static string CodexHome => Environment.GetEnvironmentVariable("CODEX_HOME") is { Length: > 0 } folder ? folder
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
 
     private static Brush Frozen(byte r, byte g, byte b)
     {

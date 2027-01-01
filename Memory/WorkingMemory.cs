@@ -159,10 +159,10 @@ public static class WorkingMemory
     /// <summary>Ask the observer for the notes after the unread turns. It runs without tools, servers, settings or a saved session.</summary>
     internal static async Task<MemoryNotes> ObserveAsync(Guid tab, string request, CancellationToken cancel)
     {
-        var claude = AgentProfiles.Locate(AgentKind.Claude) ?? throw new InvalidOperationException("Claude Code isn't installed, and the observer runs on it.");
+        var claude = AgentCommand.Find(AgentKind.Claude) ?? throw new InvalidOperationException("Claude Code isn't installed, and the observer runs on it.");
         var folder = Folder(tab);
         Directory.CreateDirectory(folder);
-        var start = new ProcessStartInfo(claude)
+        var start = new ProcessStartInfo(claude.Program)
         {
             WorkingDirectory = folder,
             UseShellExecute = false,
@@ -173,6 +173,7 @@ public static class WorkingMemory
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+        if (claude.Script is not null) start.ArgumentList.Add(claude.Script);
         foreach (var arg in new[] { "-p", "--model", Model, "--effort", Effort, "--tools", "", "--strict-mcp-config",
                      "--setting-sources", "", "--no-session-persistence", "--output-format", "json",
                      "--json-schema", Schema, "--system-prompt", Instructions })

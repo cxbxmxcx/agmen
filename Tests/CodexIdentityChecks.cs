@@ -27,6 +27,7 @@ internal static class CodexIdentityChecks
 
         ProcessTree.Node[] launcher = [new(1236, "codex"), new(tab.Pid, "node")];
         if (!AgentMonitor.CodexWriterChain(launcher, tab.Pid)
+            || !AgentMonitor.CodexWriterChain([new(tab.Pid, "codex"), new(1235, "Agmen")], tab.Pid)
             || AgentMonitor.CodexWriterChain([new(1237, "powershell"), .. launcher], tab.Pid)
             || AgentMonitor.CodexWriterChain([new(1237, "codex"), .. launcher], tab.Pid)
             || AgentMonitor.CodexWriterChain(launcher, 555))

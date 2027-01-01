@@ -46,6 +46,7 @@ internal static class Program
             ("transfer", null, TransferChecks.Run),
             ("memory", null, MemoryChecks.Run),
             ("inspect", null, InspectChecks.Run),
+            ("commands", null, AgentCommandChecks.Run),
             ("persistence", null, PersistenceChecks.Run),
             ("history", null, HistoryChecks.Run),
             ("history-tree", null, HistoryTreeChecks.Run),

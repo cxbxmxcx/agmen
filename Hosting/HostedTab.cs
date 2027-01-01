@@ -291,10 +291,9 @@ public sealed class HostedTab : INotifyPropertyChanged
     private string? ClaudeCommand(out bool withPrompt)
     {
         withPrompt = false;
-        var claude = AgentProfiles.Locate(AgentKind.Claude);
-        if (claude is null)
+        if (AgentCommand.Find(AgentKind.Claude) is not { } claude)
         {
-            Fail("claude.exe was not found on PATH");
+            Fail("Claude Code isn't installed, or isn't on PATH");
             return null;
         }
 
@@ -307,11 +306,12 @@ public sealed class HostedTab : INotifyPropertyChanged
             if (HandoffId.HasValue) InitialPrompt ??= WorkspaceWindow.HandoffPrompt(HandoffId);
         }
 
-        var cmd = new System.Text.StringBuilder(Quote(claude));
+        var cmd = new System.Text.StringBuilder(Quote(claude.Program));
+        if (claude.Script is not null) cmd.Append(' ').Append(QuoteArg(claude.Script));
         foreach (var arg in AgentSettings.ClaudeArgs(Launch).Concat(ExtraArgs)) cmd.Append(' ').Append(QuoteArg(arg));
         if (SessionId is null && !string.IsNullOrWhiteSpace(LaunchName)) cmd.Append(" --name ").Append(QuoteArg(LaunchName));
         if (SessionId is not null) cmd.Append(" --resume ").Append(SessionId);
-        else if (!string.IsNullOrWhiteSpace(InitialPrompt)) cmd.Append(' ').Append(QuoteArg(InitialPrompt));
+        else if (!string.IsNullOrWhiteSpace(InitialPrompt)) cmd.Append(" -- ").Append(QuoteArg(InitialPrompt));   // it may start with a dash
         // A prompt on the command line waits for Claude to be ready, including any folder trust question.
         withPrompt = SessionId is null && !string.IsNullOrWhiteSpace(InitialPrompt);
         InitialPrompt = null;
@@ -335,13 +335,15 @@ public sealed class HostedTab : INotifyPropertyChanged
         switch (Agent)
         {
             case AgentKind.Codex:
-                if (AgentProfiles.CodexEntryPoint() is not { } entry)
+                if (AgentCommand.Find(AgentKind.Codex) is not { } codex)
                 {
-                    Fail("codex was not found on PATH");
+                    Fail("Codex isn't installed, or isn't on PATH");
                     return null;
                 }
-                cmd.Append(Quote(entry.Node)).Append(' ').Append(QuoteArg(entry.Script));
-                if (AgentProfiles.SupportsLocalCodex(entry)) cmd.Append(" --no-daemon");
+                cmd.Append(Quote(codex.Program));
+                if (codex.Script is not null) cmd.Append(' ').Append(QuoteArg(codex.Script));
+                // Newer versions attach to a shared daemon, which would put their MCP processes outside the tab.
+                if (codex.Has("--no-daemon")) cmd.Append(" --no-daemon");
                 if (SessionId is not null) cmd.Append(" resume");
                 // Like a Claude Code primary, a Codex one gets Agmen's tools and not the user's other
                 // MCP servers: it directs sessions and does no work of its own.
@@ -351,19 +353,19 @@ public sealed class HostedTab : INotifyPropertyChanged
                 if (SessionId is not null) cmd.Append(' ').Append(QuoteArg(SessionId));
                 else if (prompt is not null)
                 {
-                    cmd.Append(' ').Append(QuoteArg(prompt));
+                    cmd.Append(" -- ").Append(QuoteArg(prompt));
                     withPrompt = true;
                     _promptOnCommandLine = prompt;
                 }
                 break;
             case AgentKind.Antigravity:
-                if (AgentProfiles.Locate(AgentKind.Antigravity) is not { } agy)
+                if (AgentCommand.Find(AgentKind.Antigravity) is not { } agy)
                 {
-                    Fail("agy.exe was not found on PATH");
+                    Fail("Antigravity isn't installed, or isn't on PATH");
                     return null;
                 }
                 AgentConnect.KeepServersShared();
-                cmd.Append(Quote(agy));
+                cmd.Append(Quote(agy.Program));
                 // The agmen agent, Antigravity's default with Agmen's guide, also on resume, so a
                 // conversation started before Connect picks it up.
                 // Not after agy refused to run it: see TakeAgentRefusal.

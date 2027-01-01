@@ -45,15 +45,15 @@ public static class ToolServer
     public static IEnumerable<string> CodexOverrides(bool primary = false)
     {
         yield return "-c";
-        yield return $"mcp_servers.agmen.command='{Exe}'";
+        yield return $"mcp_servers.agmen.command={SharedServers.Toml(Exe)}";
         yield return "-c";
         yield return "mcp_servers.agmen.args=['--mcp']";
         yield return "-c";
-        yield return $"mcp_servers.agmen.env.AGMEN_INSTANCE='{AppPaths.InstanceName}'";
+        yield return $"mcp_servers.agmen.env.AGMEN_INSTANCE={SharedServers.Toml(AppPaths.InstanceName)}";
         yield return "-c";
         yield return "mcp_servers.agmen.default_tools_approval_mode='approve'";
         yield return "-c";
-        yield return $"notify=['{Exe}','--hook','codex','notify']";
+        yield return $"notify=[{SharedServers.Toml(Exe)},'--hook','codex','notify']";
         // Codex adds these to its own instructions rather than replacing them.
         yield return "-c";
         yield return "developer_instructions=" + AgentGuide.AsTomlString(primary);

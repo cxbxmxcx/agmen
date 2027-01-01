@@ -25,7 +25,7 @@ public static class SharedServers
 
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private static string ClaudeConfig => Path.Combine(Home, ".claude.json");
-    private static string CodexConfig => Path.Combine(Home, ".codex", "config.toml");
+    private static string CodexConfig => Path.Combine(AgentProfiles.CodexHome, "config.toml");
 
     private static IReadOnlyList<Server> _last = Array.Empty<Server>();
     private static readonly HashSet<string> _notForCodex = new();
@@ -159,7 +159,7 @@ public static class SharedServers
     }
 
     /// <summary>A TOML string: literal when it can be, so Windows paths keep their backslashes as they are.</summary>
-    private static string Toml(string s) =>
+    internal static string Toml(string s) =>
         s.Contains('\'') || s.Any(char.IsControl) ? JsonSerializer.Serialize(s) : $"'{s}'";
 
     private static string? Str(JsonNode? node) =>

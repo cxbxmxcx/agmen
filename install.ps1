@@ -360,9 +360,9 @@ Write-Host "Agmen $installed is installed in $InstallDir" -ForegroundColor Green
 
 # Agmen runs the agent CLIs it finds on PATH. Say which ones it will find.
 $agents = [ordered]@{
-    'Claude Code' = @{ File = 'claude.exe'; Hint = 'https://claude.com/claude-code' }
-    'Codex'       = @{ File = 'codex.cmd';  Hint = 'npm install -g @openai/codex' }
-    'Antigravity' = @{ File = 'agy.exe';    Hint = 'https://antigravity.google/docs/getting-started/' }
+    'Claude Code' = @{ Command = 'claude'; Hint = 'https://claude.com/claude-code' }
+    'Codex'       = @{ Command = 'codex';  Hint = 'https://github.com/openai/codex' }
+    'Antigravity' = @{ Command = 'agy';    Hint = 'https://antigravity.google/docs/getting-started/' }
 }
 $path = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User')) -join ';'
 $dirs = $path.Split(';', [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_.Trim().Trim('"')) }
@@ -370,11 +370,12 @@ $found = 0
 Write-Host ''
 Write-Host 'Agent CLIs on your PATH:'
 foreach ($name in $agents.Keys) {
-    $file = $agents[$name].File
-    $hit = $dirs | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ $file) -ErrorAction SilentlyContinue) } | Select-Object -First 1
+    # Its own installer and winget give an .exe; npm gives a .cmd.
+    $hit = foreach ($dir in $dirs) { foreach ($ext in '.exe', '.cmd') { Join-Path $dir ($agents[$name].Command + $ext) } }
+    $hit = $hit | Where-Object { Test-Path -LiteralPath $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
     if ($hit) {
         $found++
-        Write-Host ("  [x] {0,-12} {1}" -f $name, (Join-Path $hit $file))
+        Write-Host ("  [x] {0,-12} {1}" -f $name, $hit)
     }
     else { Write-Host ("  [ ] {0,-12} not found. Install: {1}" -f $name, $agents[$name].Hint) -ForegroundColor DarkGray }
 }

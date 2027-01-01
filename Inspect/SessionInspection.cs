@@ -509,7 +509,7 @@ public sealed class SessionInspection
                         Add(file, "Auto memory, read when relevant");
                 break;
             case AgentKind.Codex:
-                var codexHome = Environment.GetEnvironmentVariable("CODEX_HOME") is { Length: > 0 } ch ? ch : Path.Combine(home, ".codex");
+                var codexHome = home == Home ? AgentProfiles.CodexHome : Path.Combine(home, ".codex");
                 Add(Path.Combine(codexHome, "AGENTS.override.md"), "Yours, for every project");
                 if (!list.Any()) Add(Path.Combine(codexHome, "AGENTS.md"), "Yours, for every project");
                 foreach (var dir in folders)

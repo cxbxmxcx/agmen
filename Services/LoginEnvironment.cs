@@ -27,24 +27,21 @@ public static class LoginEnvironment
         "TEMP", "TMP",
     };
 
+    /// <summary>The folders on PATH as a new terminal gets it, with what was installed since Agmen started: the machine's, then the user's.</summary>
+    public static IEnumerable<string> PathFolders() =>
+        new[] { EnvironmentVariableTarget.Machine, EnvironmentVariableTarget.User }
+            .SelectMany(scope => Environment.ExpandEnvironmentVariables(Environment.GetEnvironmentVariable("Path", scope) ?? "").Split(';'))
+            .Select(folder => folder.Trim().Trim('"')).Where(folder => folder.Length > 0);
+
     public static (int Removed, int Kept) Apply()
     {
         lock (Gate)
         {
             var target = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var scope in new[] { EnvironmentVariableTarget.Machine, EnvironmentVariableTarget.User })
-            {
                 foreach (DictionaryEntry e in Environment.GetEnvironmentVariables(scope))
-                {
-                    var key = (string)e.Key;
-                    var value = Environment.ExpandEnvironmentVariables((string?)e.Value ?? "");
-                    // Logon semantics: the user PATH is appended to the machine PATH.
-                    if (key.Equals("Path", StringComparison.OrdinalIgnoreCase) && target.TryGetValue("Path", out var machinePath))
-                        target["Path"] = machinePath.TrimEnd(';') + ";" + value;
-                    else
-                        target[key] = value;
-                }
-            }
+                    target[(string)e.Key] = Environment.ExpandEnvironmentVariables((string?)e.Value ?? "");
+            target["Path"] = string.Join(';', PathFolders());
             foreach (var key in Volatile)
                 if (!target.ContainsKey(key) && Environment.GetEnvironmentVariable(key) is { } v)
                     target[key] = v;

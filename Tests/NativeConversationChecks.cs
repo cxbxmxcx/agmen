@@ -154,7 +154,7 @@ internal static class NativeConversationChecks
     /// </summary>
     private static async Task ForkUnderPrimary(WorkspaceWindow ws, HostedTab source, Func<HostedTab, Task<string>> read)
     {
-        if (AgentProfiles.FindOnPath("node.exe") is null)
+        if (!LoginEnvironment.PathFolders().Any(f => File.Exists(Path.Combine(f, "node.exe"))))
         {
             Console.WriteLine("Skipped the fork under the primary: node.exe isn't on PATH.");
             return;
@@ -180,12 +180,22 @@ internal static class NativeConversationChecks
         var bin = Path.Combine(AppPaths.DataDir, "codex-stand-in");
         var script = Path.Combine(bin, "node_modules", "@openai", "codex", "bin", "codex.js");
         Directory.CreateDirectory(Path.GetDirectoryName(script)!);
-        File.WriteAllText(Path.Combine(bin, "codex.cmd"), "@exit /b 1");
-        File.WriteAllText(script, "if (!process.argv.includes('--help')) setTimeout(() => {}, 60000);");
-        AgentProfiles.CodexStandIn = Path.Combine(bin, "codex.cmd");
-        HostedTab? fork = null, switchedTab = null;
+        File.WriteAllText(Path.Combine(bin, "codex.cmd"), "@node \"%~dp0\\node_modules\\@openai\\codex\\bin\\codex.js\" %*");
+        File.WriteAllText(script, "if (!process.argv.includes('--help')) { require('fs').writeFileSync(__dirname + '/' + process.pid + '.json', JSON.stringify(process.argv.slice(2))); setTimeout(() => {}, 60000); }");
+        AgentCommand.TestFolder = bin;
+        HostedTab? fork = null, switchedTab = null, tasked = null;
         try
         {
+            // A first task can look like an option, and hold what cmd.exe would read: quotes and percent signs.
+            const string task = "- say \"100%\"\n- keep %PATH%, C:\\temp\\ and --help";
+            tasked = new HostedTab(source.Cwd, null, agent: AgentKind.Codex, knownTitle: "tasked") { InitialPrompt = task };
+            Check(tasked.Start() is not null, "The stand-in for Codex wasn't found.");
+            await ws.PublishWhenRunningAsync(tasked, () => ws.AddTab(tasked, select: true), () => { });
+            string? Given() => Directory.GetFiles(Path.GetDirectoryName(script)!, "*.json").FirstOrDefault(f => new FileInfo(f).Length > 0);
+            for (int i = 0; i < 200 && Given() is null; i++) await Task.Delay(50);
+            var given = Given() is { } file ? JsonSerializer.Deserialize<string[]>(File.ReadAllText(file))! : [];
+            Check(given.Length > 2 && given[^2] == "--" && given[^1] == task, "The first task didn't reach the agent as it was written: " + string.Join(" | ", given.TakeLast(2)));
+
             var forking = ws.ForkWithContextAsync(source, AgentKind.Codex, source.Cwd, "codex-fork", null, select: true, under: primary);
             Check(!forking.IsCompleted, "The fork was published before its process started.");
             var switched = WorkspaceWindow.NewContinuation(primary, AgentKind.Antigravity, null);
@@ -223,7 +233,8 @@ internal static class NativeConversationChecks
         }
         finally
         {
-            AgentProfiles.CodexStandIn = null;
+            AgentCommand.TestFolder = null;
+            tasked?.Stop();
             fork?.Stop();
             switchedTab?.Stop();
         }

@@ -45,9 +45,9 @@ public static class SessionDiscovery
     private static List<FoundSession> Codex(DateTime since)
     {
         var list = new List<FoundSession>();
-        var root = Path.Combine(Home, ".codex", "sessions");
+        var root = Path.Combine(AgentProfiles.CodexHome, "sessions");
         if (!Directory.Exists(root)) return list;
-        var titles = FirstPrompts(Path.Combine(Home, ".codex", "history.jsonl"), "session_id", "text");
+        var titles = FirstPrompts(Path.Combine(AgentProfiles.CodexHome, "history.jsonl"), "session_id", "text");
         for (var day = DateTime.Now.Date; day >= since.Date; day = day.AddDays(-1))
         {
             var dir = Path.Combine(root, day.ToString("yyyy"), day.ToString("MM"), day.ToString("dd"));
