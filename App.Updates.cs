@@ -16,7 +16,6 @@ public partial class App
 {
     private WinForms.ToolStripMenuItem? _updateItem;
     private DispatcherTimer? _updateTimer;
-    private Updater.Staged? _ready;
     private bool _exitingForUpdate;
 
     private void StartUpdates(WinForms.ContextMenuStrip menu)
@@ -76,7 +75,6 @@ public partial class App
 
     private void ShowUpdate(Updater.Staged? ready)
     {
-        _ready = ready;
         if (_updateItem is not null)
         {
             _updateItem.Visible = ready is not null;

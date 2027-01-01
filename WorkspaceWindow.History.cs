@@ -20,9 +20,6 @@ public partial class WorkspaceWindow
     private HostedTab? _beforeHistory;
     private List<HistoryEntry>? _historyCache;
 
-    /// <summary>Whether the History tab is showing in place of a session.</summary>
-    public bool HistoryShown => _historyShown;
-
     /// <summary>Agmen's history as last read. It is read again whenever it changes.</summary>
     internal IReadOnlyList<HistoryEntry> HistoryEntries => _historyCache ??= SessionHistory.Load();
 

@@ -4,7 +4,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Agmen.Agents;
-using Agmen.Hosting;
 using Agmen.Plugins;
 using Brush = System.Windows.Media.Brush;
 using Brushes = System.Windows.Media.Brushes;

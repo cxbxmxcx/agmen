@@ -4,7 +4,6 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using Agmen.Hosting;
 using Agmen.Services;
 using Brush = System.Windows.Media.Brush;

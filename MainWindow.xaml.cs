@@ -29,7 +29,7 @@ public partial class MainWindow : Window
     private DateTime _suppressAutoHideUntil = DateTime.MinValue;
     private DateTime _footerOverrideUntil = DateTime.MinValue;
     private bool _userMoved;
-    private List<RestoreService.Entry> _pendingRestore = new();
+    private readonly List<RestoreService.Entry> _pendingRestore = new();
     private List<Models.SessionInfo> _lastSnapshot = new();
     private bool _recentOffered;
     private int _unregisteredLive;

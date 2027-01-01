@@ -23,7 +23,6 @@ using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using MenuItem = System.Windows.Controls.MenuItem;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
-using Orientation = System.Windows.Controls.Orientation;
 using Path = System.Windows.Shapes.Path;
 using Point = System.Windows.Point;
 using TextBox = System.Windows.Controls.TextBox;
@@ -285,7 +284,7 @@ public partial class FlowView : UserControl
             ToolTip = string.IsNullOrWhiteSpace(node.Instructions) ? null : Shorten(node.Instructions, 400),
         };
         ToolTipService.SetInitialShowDelay(card, 900);
-        card.MouseLeftButtonDown += (_, e) => Grab(node, card, e);
+        card.MouseLeftButtonDown += (_, e) => Grab(node, e);
         Put(card, node.X ?? 0, node.Y ?? 0);
 
         var port = new Ellipse
@@ -389,7 +388,7 @@ public partial class FlowView : UserControl
 
     // ------------------------------------------------------------ the mouse on the board
 
-    private void Grab(FlowNode node, Border card, MouseButtonEventArgs e)
+    private void Grab(FlowNode node, MouseButtonEventArgs e)
     {
         Focus();
         e.Handled = true;
