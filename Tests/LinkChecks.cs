@@ -80,7 +80,7 @@ internal static class LinkChecks
             "a network share path");
         Check(LinkOpener.Resolve(new TextLink(0, 0, "~/", IsWeb: false), folder) is { Action: LinkOpener.Action.OpenFolder } home
               && home.Location.TrimEnd('\\') == Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\'), "the home folder");
-        Check(LinkOpener.IsRunnable("x.PY") && LinkOpener.IsRunnable("y.lnk") && !LinkOpener.IsRunnable("z.md"), "what counts as a program");
+        Check(LinkOpener.IsRunnable("x.PY") && LinkOpener.IsRunnable("y.lnk") && LinkOpener.IsRunnable("box.wsb") && !LinkOpener.IsRunnable("z.md"), "what counts as a program");
     }
 
     /// <summary>A click in a path with spaces, which only the disk tells apart from the words around it.</summary>

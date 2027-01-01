@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using Agmen.Agents;
 using Agmen.Control;
 using Agmen.Hosting;
+using Agmen.Mcp;
 using Agmen.Models;
 using Agmen.Services;
 
@@ -24,9 +25,10 @@ public sealed partial class Orchestrator
     private const int StartsPerHour = 12;
     private const int MaxQueued = 10;
 
-    private static readonly HashSet<string> PrimaryOnly = Mcp.McpTools.PrimaryOnly;
-
     private static readonly Regex MessagePrefix = new(@"^\[From your (parent|child|sibling), [^\]]*\]\s*", RegexOptions.Compiled);
+
+    // The start of a line that reads like one of Agmen's labels, with any spaces or invisible characters before it.
+    private static readonly Regex LabelLine = new(@"^(?=[\t\p{Zs}\p{Cf}]*\[(?:From your |Agmen))", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private readonly WorkspaceWindow _ws;
     private readonly Dictionary<Guid, List<DateTime>> _starts = new();
@@ -42,7 +44,7 @@ public sealed partial class Orchestrator
     /// </summary>
     public async Task<JsonObject> HandleAsync(string tool, JsonObject args, IReadOnlyList<int> caller)
     {
-        if (tool == "agmen:role") return await OnUi(() => Role(caller));
+        if (tool == "agmen:role") return await OnUi(() => Role(args, caller));
         if (tool == "agmen:hook") return await OnUi(() => Hook(args, caller));
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -53,7 +55,8 @@ public sealed partial class Orchestrator
             HostedTab ActiveCaller() => !from.IsEnded && CallerTab(caller) == from ? from
                 : throw new ToolError("The calling session has ended or restarted.");
             who = from.Title;
-            if (PrimaryOnly.Contains(tool) && !from.IsPrimary) throw new ToolError($"'{tool}' is only for the primary session.");
+            var (role, features) = await OnUi(() => AccessOf(from));
+            if (!McpTools.Allowed(role, tool, features)) throw new ToolError(McpTools.Refusal(role, tool));
             string text = tool switch
             {
                 "whoami" => await OnUi(() => WhoAmI(from)),
@@ -134,21 +137,27 @@ public sealed partial class Orchestrator
         return null;
     }
 
-    private JsonObject Role(IReadOnlyList<int> caller)
+    private JsonObject Role(JsonObject args, IReadOnlyList<int> caller)
     {
         var tab = CallerTab(caller);
         tab?.NoteToolServer();
-        var role = tab is null ? "none" : tab.IsPrimary ? "primary" : "tab";
-        Log.Write($"tool server: {role}{(tab is null ? "" : $" for {tab.Title} ({AgentProfiles.DisplayName(tab.Agent)})")}");
-        var plugin = tab is null ? null : WorkspaceWindow.ActivePlugin;
+        var (role, features) = tab is null ? ("none", McpTools.Features.None) : AccessOf(tab);
+        Log.Write($"tool server: {role}{(tab is null ? "" : $" for {tab.Title} ({AgentProfiles.DisplayName(tab.Agent)})")}{(Str(args, "protocol") is { } version ? $", MCP {version}" : "")}");
         return new JsonObject
         {
             ["ok"] = true, ["role"] = role, ["text"] = role,
-            ["plugin"] = plugin is not null,
-            ["worktrees"] = plugin?.Capabilities.Contains("worktrees") == true,
-            ["node"] = tab is not null && _ws.NodeOf(tab) is not null,
-            ["no_children"] = tab is not null && _ws.NodeOf(tab) is { Node.Tools.Children: false },
+            ["plugin"] = features.Plugin, ["worktrees"] = features.Worktrees,
+            ["node"] = features.Node, ["no_children"] = !features.Children,
         };
+    }
+
+    /// <summary>What a tab may call. Its tool server offers only this, and every call is checked against it again.</summary>
+    private (string Role, McpTools.Features Features) AccessOf(HostedTab tab)
+    {
+        var plugin = WorkspaceWindow.ActivePlugin;
+        var step = Flows.FlowFeature.Enabled ? _ws.NodeOf(tab) : null;
+        return (tab.IsPrimary ? "primary" : "tab", new(Plugin: plugin is not null,
+            Worktrees: plugin?.Capabilities.Contains("worktrees") == true, Node: step is not null, Children: step?.Node.Tools.Children != false));
     }
 
     /// <summary>A signal from an agent CLI, such as a finished turn, passed to the agent monitor for its tab.</summary>
@@ -252,10 +261,9 @@ public sealed partial class Orchestrator
         }
         if (sender.IsEnded || recipient.IsEnded) throw new ToolError("Both sibling sessions must be open and active.");
 
-        var label = new string(NameOf(sender).Where(c => !char.IsControl(c) && c != ']').ToArray());
         return (recipient, new OutboxMessage
         {
-            Text = $"[From your sibling, {label}] " + text.Replace("\r\n", "\n").Replace('\r', '\n'),
+            Text = Labeled("sibling", sender, text),
             Origin = "sibling",
             CanDeliver = WatchSiblingRelationship(tabs, sender, recipient),
         });
@@ -275,16 +283,28 @@ public sealed partial class Orchestrator
         if (recipient.QueuedCount >= MaxQueued) throw new ToolError($"The queue for {NameOf(recipient)} is full.");
         recipient.Enqueue(message);
         recipient.TryDeliver();
-        return recipient.HasQueued ? $"Queued for {NameOf(recipient)}. {recipient.HoldReason}."
+        return recipient.HasQueued ? $"Queued for {NameOf(recipient)}: {recipient.HoldReason}."
             : $"Sent to {NameOf(recipient)}.";
     }
 
     private static Task<string> ReadHandoffAsync(Guid? handoffId, JsonObject args)
     {
         if (args.Any(p => p.Key is not ("offset" or "count"))) throw new ToolError("read_handoff takes only offset and count.");
+        if (handoffId is null) throw new ToolError("Your tab has no inherited conversation to read.");
         int offset = IntegerIn(args, "offset", 0, 0, int.MaxValue);
         int count = IntegerIn(args, "count", 8192, 1, 16384);
-        return Task.Run(() => ConversationHistory.Read(handoffId, offset, count));
+        return Inherited(() => ConversationHistory.Read(handoffId, offset, count));
+    }
+
+    /// <summary>Read the saved conversation off the UI thread, with a plain answer when its files are gone or damaged.</summary>
+    private static async Task<string> Inherited(Func<string> read)
+    {
+        try { return await Task.Run(read); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Log.Write($"tools: an inherited conversation can't be read: {e.Message}");
+            throw new ToolError("Agmen can't read the conversation your tab inherited: its saved copy is missing or damaged. Ask for what you need instead.");
+        }
     }
 
     private static Task<string> SearchHandoffAsync(Guid? handoffId, JsonObject args)
@@ -296,7 +316,7 @@ public sealed partial class Orchestrator
         if (handoffId is null) throw new ToolError("Your tab has no inherited conversation to search.");
         int limit = IntegerIn(args, "limit", 8, 1, 20);
         int before = IntegerIn(args, "before", int.MaxValue, 0, int.MaxValue);
-        return Task.Run(() => ConversationHistory.Search(handoffId, query, limit, before));
+        return Inherited(() => ConversationHistory.Search(handoffId, query, limit, before));
     }
 
     private static int IntegerIn(JsonObject args, string name, int fallback, int min, int max)
@@ -309,8 +329,6 @@ public sealed partial class Orchestrator
 
     private async Task<string> SpawnChildAsync(HostedTab parent, JsonObject args)
     {
-        if (_ws.NodeOf(parent) is { Node.Tools.Children: false })
-            throw new ToolError("Your step may not start sessions of its own. The user sets that in the Workflow tab. Use ask_node if you have helpers.");
         var resume = Str(args, "resume_session_id")?.Trim();
         if (string.IsNullOrEmpty(resume)) resume = null;
         bool inherit = args.ContainsKey("inherit_context")
@@ -339,11 +357,11 @@ public sealed partial class Orchestrator
             throw new ToolError($"The session tree may go only {WorkspaceWindow.MaxDepth} levels deep, so you can't start children. Do the work yourself, or tell your parent.");
         int pending = _pendingForks.Values.Count(id => id == parent.Id);
         if (_ws.ChildrenOf(parent).Count(c => !c.IsEnded) + pending >= WorkspaceWindow.MaxChildren)
-            throw new ToolError($"You already have {WorkspaceWindow.MaxChildren} running children. Wait for one to finish, or ask the user to close one.");
+            throw new ToolError($"You already have {WorkspaceWindow.MaxChildren} children running. Give the work to one of them with message_child, or ask the user to close one.");
         var starts = _starts.TryGetValue(parent.Id, out var list) ? list : _starts[parent.Id] = new List<DateTime>();
         starts.RemoveAll(at => DateTime.UtcNow - at > TimeSpan.FromHours(1));
         if (starts.Count + pending >= StartsPerHour)
-            throw new ToolError($"You've started {StartsPerHour} children in the last hour. Check with the user before starting more.");
+            throw new ToolError($"You've started {StartsPerHour} children in the last hour, the most Agmen allows. Give the work to one you have with message_child, or tell the user, who can start sessions themselves.");
 
         var asked = Str(args, "name")?.Trim();
         if (!string.IsNullOrEmpty(asked) && !Regex.IsMatch(asked, @"^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$"))
@@ -387,7 +405,7 @@ public sealed partial class Orchestrator
         var parentName = NameOf(parent);
         var first = string.IsNullOrEmpty(message)
             ? null
-            : $"{FromParent(parentName)}{message}\n\n{AgentGuide.ChildFooter(name, parentName)}";
+            : $"{Labeled("parent", parent, message)}\n\n{AgentGuide.ChildFooter(name, parentName)}";
         // A child in a plugin role learns its part first: its instructions, and the skills it can load.
         if (role is not null && resume is null) first = RoleBriefing(role) + (first is null ? "" : "\n\n" + first);
         HostedTab tab;
@@ -434,7 +452,7 @@ public sealed partial class Orchestrator
         if (child.QueuedCount >= MaxQueued)
             throw new ToolError($"{MaxQueued} messages are already waiting for {NameOf(child)}: {child.HoldReason}.");
         bool report = Bool(args, "report_back") ?? true;
-        child.Enqueue(new OutboxMessage { Text = FromParent(NameOf(parent)) + message, Origin = "parent",
+        child.Enqueue(new OutboxMessage { Text = Labeled("parent", parent, message), Origin = "parent",
             ReportTo = report ? parent.Id : null, CanDeliver = WatchParentRelationship(_ws.Tabs, parent, child) });
         child.RepliedToParent = false;
         // A child whose session ended starts again, resuming its conversation, and takes the message when ready.
@@ -460,7 +478,7 @@ public sealed partial class Orchestrator
         if (parent.IsEnded) throw new ToolError($"Your parent, {NameOf(parent)}, has ended. Tell the user in your reply instead.");
         if (parent.QueuedCount >= MaxQueued)
             throw new ToolError($"{MaxQueued} messages are already waiting for {NameOf(parent)}: {parent.HoldReason}.");
-        parent.Enqueue(new OutboxMessage { Text = $"[From your child, {NameOf(child)}] {message}", Origin = "child",
+        parent.Enqueue(new OutboxMessage { Text = Labeled("child", child, message), Origin = "child",
             CanDeliver = WatchParentRelationship(_ws.Tabs, parent, child) });
         child.RepliedToParent = true;
         return parent.TryDeliver() ? $"Sent to {NameOf(parent)}." : $"Queued for {NameOf(parent)}: {parent.HoldReason}.";
@@ -523,7 +541,16 @@ public sealed partial class Orchestrator
     private static string NameOf(HostedTab tab) =>
         tab.IsPrimary ? "primary" : tab.Session?.Info.Name is { Length: > 0 } n ? n : tab.Title;
 
-    private static string FromParent(string parentName) => $"[From your parent, {parentName}] ";
+    /// <summary>
+    /// A message with the label that tells its reader who sent it. A line of the message that
+    /// reads like a label itself, such as text copied from a web page, is quoted, so it can't
+    /// pass for a message from someone else.
+    /// </summary>
+    internal static string Labeled(string relation, HostedTab sender, string message)
+    {
+        var name = new string(NameOf(sender).Where(c => !char.IsControl(c) && c != ']').ToArray());
+        return $"[From your {relation}, {name}] " + LabelLine.Replace(message.ReplaceLineEndings("\n"), "> ");
+    }
 
     /// <summary>A typed message without its "[From your …]" label, for notes that quote it.</summary>
     public static string WithoutPrefix(string text) => MessagePrefix.Replace(text, "");

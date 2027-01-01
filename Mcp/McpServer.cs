@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Reflection;
 using System.Text.Json;
@@ -12,16 +13,30 @@ namespace Agmen.Mcp;
 /// CLI starts it as <c>Agmen.exe --mcp</c>. It serves the tool list itself and relays every tool
 /// call to the running Agmen over the control pipe, with its own process chain, so Agmen knows
 /// which tab is calling. It holds no state beyond its role and exits when the CLI closes stdin.
+/// It speaks the protocol both ways: with the initialize handshake, up to 2025-11-25, and without
+/// one, as 2026-07-28 has it, where every request names its version.
 /// </summary>
-public static class McpServer
+internal sealed class McpServer(TextWriter output, bool hosted, McpServer.Ask ask)
 {
-    private static readonly string[] KnownVersions = { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
-    private static readonly object WriteGate = new();
-    private static StreamWriter? _out;
-    /// <summary>"primary", "tab" or "none", asked of Agmen when the session connects.</summary>
-    private static string _role = "none";
-    /// <summary>What the workspace's plugin adds, told with the role.</summary>
-    private static McpTools.Features _features = McpTools.Features.None;
+    /// <summary>One request to the running Agmen, answered within the time given.</summary>
+    internal delegate Task<JsonObject> Ask(string tool, JsonObject args, TimeSpan timeout, CancellationToken token);
+
+    /// <summary>The version without a handshake.</summary>
+    private const string PerRequest = "2026-07-28";
+    /// <summary>The versions that open with initialize, newest first.</summary>
+    private static readonly string[] Handshake = { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
+
+    private const string Meta = "io.modelcontextprotocol/";
+
+    private readonly object _writeGate = new();
+    private readonly object _roleGate = new();
+    /// <summary>"primary" or "tab", and what the workspace's plugin adds, once Agmen has said.</summary>
+    private (string Role, McpTools.Features Features)? _known;
+    /// <summary>The agent CLI as it introduced itself, and the version it speaks, for Agmen's log.</summary>
+    private (JsonNode? Info, string? Protocol) _client;
+    /// <summary>Tool calls under way, and how to stop waiting for each, by request id.</summary>
+    private readonly List<Task> _inFlight = new();
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _stops = new();
 
     public static int Run()
     {
@@ -35,147 +50,224 @@ public static class McpServer
             });
 
         var input = new StreamReader(Console.OpenStandardInput(), ControlChannel.Utf8);
-        _out = new StreamWriter(Console.OpenStandardOutput(), ControlChannel.Utf8) { NewLine = "\n", AutoFlush = true };
-        var inFlight = new List<Task>();
+        var output = new StreamWriter(Console.OpenStandardOutput(), ControlChannel.Utf8) { NewLine = "\n", AutoFlush = true };
+        new McpServer(output, hosted, ControlChannel.CallHostAsync).Serve(input);
+        return 0;
+    }
 
-        string? line;
-        while ((line = input.ReadLine()) is not null)
+    /// <summary>Answer every line of the input, until the CLI closes it.</summary>
+    internal void Serve(TextReader input)
+    {
+        while (input.ReadLine() is { } line)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
-            JsonObject? message;
-            try { message = JsonNode.Parse(line) as JsonObject; }
+            JsonNode? message;
+            try { message = JsonNode.Parse(line, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }); }
             catch (JsonException)
             {
                 Send(Error(null, -32700, "Parse error"));
                 continue;
             }
-            if (message is null) continue;
-
-            var method = Str(message["method"]);
-            var id = message["id"]?.DeepClone();
-            // Notifications (no id) need no answer, and this server never sends requests of its own.
-            if (method is null || id is null) continue;
-            var parameters = message["params"] as JsonObject ?? new JsonObject();
-
-            switch (method)
-            {
-                case "initialize":
-                    (_role, _features) = AskRole(hosted, parameters["clientInfo"]);
-                    if (ProbeLog.Enabled && !hosted)
-                        ProbeLog.Write(new JsonObject
-                        {
-                            ["kind"] = "mcp-initialize",
-                            ["client"] = parameters["clientInfo"]?.DeepClone(),
-                            ["role"] = _role,
-                        });
-                    Send(Result(id, Initialize(parameters)));
-                    break;
-                case "ping":
-                    Send(Result(id, new JsonObject()));
-                    break;
-                case "tools/list":
-                    Send(Result(id, new JsonObject { ["tools"] = McpTools.Catalog(_role, _features) }));
-                    break;
-                case "tools/call":
-                    inFlight.RemoveAll(t => t.IsCompleted);
-                    inFlight.Add(Task.Run(() => CallToolAsync(id, parameters)));
-                    break;
-                default:
-                    Send(Error(id, -32601, $"Method not found: {method}"));
-                    break;
-            }
+            if (message is JsonObject single) Take(single);
+            else Send(Error(null, -32600, "Invalid request: send one JSON-RPC message on each line."));
         }
 
-        // The CLI closed stdin: let calls already under way answer, then exit.
-        Task.WaitAll(inFlight.ToArray(), TimeSpan.FromSeconds(5));
-        return 0;
+        // Let calls already under way answer, then exit.
+        Task.WaitAll(_inFlight.ToArray(), TimeSpan.FromSeconds(5));
+    }
+
+    private void Take(JsonObject message)
+    {
+        var method = Str(message["method"]);
+        var id = message["id"]?.DeepClone();
+        var parameters = message["params"] as JsonObject ?? new JsonObject();
+        if (id is null)
+        {
+            // A notification needs no answer. Only one matters here: the agent gave up on a call.
+            if (method == "notifications/cancelled" && parameters["requestId"] is { } call
+                && _stops.TryGetValue(call.ToJsonString(), out var stop)) stop.Cancel();
+            return;
+        }
+        if (method is null)
+        {
+            // This server sends no requests of its own, so there is nothing to do with an answer.
+            if (!message.ContainsKey("result") && !message.ContainsKey("error"))
+                Send(Error(id, -32600, "Invalid request: it names no method."));
+            return;
+        }
+
+        var meta = parameters["_meta"] as JsonObject;
+        var version = Str(meta?[Meta + "protocolVersion"]);
+        bool modern = version == PerRequest;
+        if (version is not null && !modern && !Handshake.Contains(version))
+        {
+            Send(Error(id, -32022, "Unsupported protocol version", new JsonObject { ["supported"] = Versions(), ["requested"] = version }));
+            return;
+        }
+        if (modern && meta![Meta + "clientCapabilities"] is not JsonObject || version is null && method == "server/discover")
+        {
+            Send(Error(id, -32602, $"Invalid params: _meta must hold {Meta}protocolVersion and {Meta}clientCapabilities."));
+            return;
+        }
+        if (modern) _client = (meta![Meta + "clientInfo"]?.DeepClone(), PerRequest);
+
+        switch (method)
+        {
+            case "initialize":
+                var asked = Str(parameters["protocolVersion"]);
+                _client = (parameters["clientInfo"]?.DeepClone(), asked is not null && Handshake.Contains(asked) ? asked : Handshake[0]);
+                Send(Result(id, new JsonObject
+                {
+                    ["protocolVersion"] = _client.Protocol,
+                    ["capabilities"] = Capabilities(),
+                    ["serverInfo"] = ServerInfo(),
+                    ["instructions"] = Instructions(),
+                }));
+                if (ProbeLog.Enabled && !hosted)
+                    ProbeLog.Write(new JsonObject { ["kind"] = "mcp-initialize", ["client"] = _client.Info?.DeepClone(), ["role"] = "none" });
+                break;
+            case "server/discover":
+                Send(Result(id, Listing(new JsonObject
+                {
+                    ["supportedVersions"] = Versions(),
+                    ["capabilities"] = Capabilities(),
+                    ["instructions"] = Instructions(),
+                })));
+                break;
+            case "ping" when !modern:
+                Send(Result(id, new JsonObject()));
+                break;
+            case "tools/list":
+                var (role, features) = Who();
+                var tools = new JsonObject { ["tools"] = McpTools.Catalog(role, features) };
+                Send(Result(id, modern ? Listing(tools) : tools));
+                break;
+            case "tools/call":
+                var stopCall = _stops[id.ToJsonString()] = new CancellationTokenSource();
+                _inFlight.RemoveAll(t => t.IsCompleted);
+                _inFlight.Add(Task.Run(() => CallAsync(id, parameters, modern, stopCall.Token)));
+                break;
+            default:
+                Send(Error(id, -32601, $"Method not found: {method}"));
+                break;
+        }
     }
 
     /// <summary>
     /// Which session this server serves. Antigravity reads the server from its global config, so
     /// it also starts in Antigravity's sessions outside Agmen; with no Agmen above it in the
-    /// process tree it is "none" at once, and offers no tools.
+    /// process tree it is "none" at once, and offers no tools. An Agmen too busy to say is asked
+    /// again at the next request. Until it says, the session gets a tab's tools: its agent may
+    /// never ask for the list again, and Agmen checks every call itself.
     /// </summary>
-    private static (string, McpTools.Features) AskRole(bool hosted, JsonNode? client)
+    private (string Role, McpTools.Features Features) Who()
     {
         if (!hosted) return ("none", McpTools.Features.None);
-        try
+        lock (_roleGate)
         {
-            var answer = ControlChannel.CallHostAsync("agmen:role", new JsonObject { ["client"] = client?.DeepClone() }, TimeSpan.FromSeconds(5))
-                .GetAwaiter().GetResult();
-            static bool Flag(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var b) && b;
-            return (Str(answer["role"]) ?? "none", new McpTools.Features(Flag(answer["plugin"]), Flag(answer["worktrees"]), Flag(answer["node"]), !Flag(answer["no_children"])));
-        }
-        catch (Exception) { return ("none", McpTools.Features.None); }
-    }
-
-    private static JsonObject Initialize(JsonObject parameters)
-    {
-        var requested = Str(parameters["protocolVersion"]);
-        var version = requested is not null && KnownVersions.Contains(requested) ? requested : KnownVersions[1];
-        var appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
-        return new JsonObject
-        {
-            ["protocolVersion"] = version,
-            ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
-            ["serverInfo"] = new JsonObject { ["name"] = "agmen", ["title"] = "Agmen", ["version"] = appVersion },
-            ["instructions"] = McpTools.InstructionsFor(_role, _features),
-        };
-    }
-
-    private static async Task CallToolAsync(JsonNode id, JsonObject parameters)
-    {
-        var name = Str(parameters["name"]) ?? "";
-        var args = parameters["arguments"] as JsonObject ?? new JsonObject();
-        JsonObject result;
-        if (!McpTools.Allowed(_role, name, _features))
-            result = ToolResult(McpTools.Names.Contains(name)
-                ? $"'{name}' isn't available to this session."
-                : $"Agmen has no tool called '{name}'.", isError: true);
-        else
-        {
+            if (_known is { } known) return known;
             try
             {
-                var answer = await ControlChannel.CallHostAsync(name, args, TimeSpan.FromSeconds(90));
-                bool ok = answer["ok"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
-                result = ToolResult(Str(answer["text"]) ?? "", isError: !ok);
+                var question = new JsonObject { ["client"] = _client.Info?.DeepClone(), ["protocol"] = _client.Protocol };
+                var answer = ask("agmen:role", question, TimeSpan.FromSeconds(5), CancellationToken.None).GetAwaiter().GetResult();
+                static bool Flag(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+                switch (Str(answer["role"]))
+                {
+                    case "none": return ("none", McpTools.Features.None);
+                    case { } role:
+                        _known = (role, new(Flag(answer["plugin"]), Flag(answer["worktrees"]), Flag(answer["node"]), !Flag(answer["no_children"])));
+                        return _known.Value;
+                }
             }
-            catch (TimeoutException)
-            {
-                result = ToolResult("Agmen isn't running, or isn't answering. Ask the user to start Agmen from the Start menu.", isError: true);
-            }
-            catch (OperationCanceledException)
-            {
-                result = ToolResult("Agmen took too long to answer. Try again in a moment.", isError: true);
-            }
-            catch (Exception ex)
-            {
-                result = ToolResult($"Couldn't reach Agmen: {ex.Message}", isError: true);
-            }
+            catch (Exception) { /* no answer in time */ }
+            return ("tab", McpTools.Features.None);
         }
-        Send(Result(id, result));
     }
 
-    private static JsonObject ToolResult(string text, bool isError) => new()
+    private string Instructions()
     {
-        ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
-        ["isError"] = isError,
+        var (role, features) = Who();
+        return McpTools.InstructionsFor(role, features);
+    }
+
+    private static JsonObject Capabilities() => new() { ["tools"] = new JsonObject { ["listChanged"] = false } };
+
+    private static JsonArray Versions() => new(Handshake.Prepend(PerRequest).Select(v => (JsonNode)v).ToArray());
+
+    private static JsonObject ServerInfo() => new()
+    {
+        ["name"] = "agmen",
+        ["title"] = "Agmen",
+        ["version"] = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0",
     };
 
-    private static JsonObject Result(JsonNode id, JsonNode result) =>
+    /// <summary>Carry out a tool call while further requests are read, and answer it unless the agent gave up on it.</summary>
+    private async Task CallAsync(JsonNode id, JsonObject parameters, bool modern, CancellationToken stop)
+    {
+        var result = await ToolAsync(Str(parameters["name"]) ?? "", parameters["arguments"] as JsonObject ?? new JsonObject(), stop);
+        _stops.TryRemove(id.ToJsonString(), out _);
+        if (!stop.IsCancellationRequested) Send(Result(id, modern ? Complete(result) : result));
+    }
+
+    private async Task<JsonObject> ToolAsync(string name, JsonObject args, CancellationToken token)
+    {
+        static JsonObject Text(string text, bool isError) => new()
+        {
+            ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
+            ["isError"] = isError,
+        };
+        try
+        {
+            var (role, features) = Who();
+            if (!McpTools.Allowed(role, name, features)) return Text(McpTools.Refusal(role, name), isError: true);
+            var answer = await ask(name, args, TimeSpan.FromSeconds(90), token);
+            bool ok = answer["ok"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+            return Text(Str(answer["text"]) ?? "", isError: !ok);
+        }
+        catch (TimeoutException)
+        {
+            return Text("Agmen is busy and didn't take the call. Try again in a moment.", isError: true);
+        }
+        catch (OperationCanceledException)
+        {
+            return Text("Agmen took too long to answer. It may still carry this out, so check before you repeat it.", isError: true);
+        }
+        catch (Exception ex)
+        {
+            return Text($"Couldn't reach Agmen: {ex.Message}", isError: true);
+        }
+    }
+
+    /// <summary>Without a handshake, every result says that it is complete and who sent it.</summary>
+    private static JsonObject Complete(JsonObject result)
+    {
+        result["resultType"] = "complete";
+        result["_meta"] = new JsonObject { [Meta + "serverInfo"] = ServerInfo() };
+        return result;
+    }
+
+    /// <summary>A result the agent could keep. This one holds for one session, so it may not.</summary>
+    private static JsonObject Listing(JsonObject result)
+    {
+        result["ttlMs"] = 0;
+        result["cacheScope"] = "private";
+        return Complete(result);
+    }
+
+    private static JsonObject Result(JsonNode id, JsonObject result) =>
         new() { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result };
 
-    private static JsonObject Error(JsonNode? id, int code, string message) => new()
+    private static JsonObject Error(JsonNode? id, int code, string message, JsonObject? data = null)
     {
-        ["jsonrpc"] = "2.0",
-        ["id"] = id,
-        ["error"] = new JsonObject { ["code"] = code, ["message"] = message },
-    };
+        var error = new JsonObject { ["code"] = code, ["message"] = message };
+        if (data is not null) error["data"] = data;
+        return new() { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = error };
+    }
 
-    private static void Send(JsonObject message)
+    private void Send(JsonObject message)
     {
         var text = message.ToJsonString(ControlChannel.Json);
-        lock (WriteGate) _out!.WriteLine(text);
+        lock (_writeGate) output.WriteLine(text);
     }
 
     private static string? Str(JsonNode? node) =>

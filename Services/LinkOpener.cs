@@ -26,6 +26,9 @@ internal static class LinkOpener
         ".msix", ".msixbundle", ".appinstaller", ".diagcab", ".settingcontent-ms", ".library-ms", ".search-ms", ".theme",
         ".themepack", ".xll", ".gadget", ".chm", ".iso", ".img", ".vhd", ".vhdx", ".ade", ".adp", ".mde", ".mda", ".rdp",
         ".ins", ".isp", ".job", ".lib", ".sys", ".dll", ".ocx", ".drv", ".cer", ".crt", ".der", ".pfx", ".p12",
+        ".wsb", ".msu", ".vb", ".ps2", ".psc1", ".pssc", ".cdxml", ".hlp", ".jnlp", ".ahk", ".au3", ".rb", ".pl", ".website",
+        ".appcontent-ms", ".searchconnector-ms", ".vsix", ".accda", ".accdb", ".accde", ".accdr", ".mdb", ".mdw", ".ppam",
+        ".xla", ".xlam", ".iqy", ".oqy", ".rqy", ".slk",
     };
 
     private static readonly Regex GitBashDrive = new(@"^/([A-Za-z])/", RegexOptions.CultureInvariant);

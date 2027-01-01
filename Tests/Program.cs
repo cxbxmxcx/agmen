@@ -61,6 +61,7 @@ internal static class Program
             ("flows", null, FlowChecks.Run),
             ("tabs", null, WorkspaceChecks.Run),
             ("sharing", null, SharingChecks.Run),
+            ("tool-server", null, ToolServerChecks.Run),
             ("identity", null, IdentityChecks.Run),
             ("antigravity-hooks", null, AntigravityHookChecks.Run),
             ("activity", null, SessionActivityChecks.Run),

@@ -239,7 +239,7 @@ public static class McpTools
       {
         "name": "spawn_child",
         "title": "Start a child session",
-        "description": "Start a new session as your child, in its own Agmen tab under yours: Claude Code, Codex or Antigravity. Give it its first task in message. It starts in your folder unless you name another, and it reports its result back to you with message_parent; Agmen also tells you when the turn your task starts is over. It runs on the model, effort and permissions the user set for that agent in Agmen, unless you give it a model or effort of its own. Start children only when the user or your parent asks you to, or the task you were given asks for it.",
+        "description": "Start a new session as your child, in its own Agmen tab under yours: Claude Code, Codex or Antigravity. Give it its first task in message. It starts in your folder unless you name another, and it reports its result back to you with message_parent; Agmen also tells you when the turn your task starts is over. It runs on the model, effort and permissions the user set for that agent in Agmen, unless you give it a model or effort of its own. You can have 12 children running at once and start 12 an hour, and the tree goes 4 levels deep. Start children only when the user or your parent asks you to, or the task you were given asks for it.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -313,7 +313,7 @@ public static class McpTools
       {
         "name": "message_child",
         "title": "Message a child",
-        "description": "Send one of your children a message. Agmen types it into the child's prompt, labeled '[From your parent, <your name>]', as soon as the child is idle and nobody is typing there; until then it waits in a queue, and the result says why. By default Agmen tells you when the turn your message starts is over. A child whose session ended is started again, resuming its conversation.",
+        "description": "Send one of your children a message. Agmen types it into the child's prompt, labeled '[From your parent, <your name>]', as soon as the child is idle and nobody is typing there; until then it waits in a queue of at most 10, and the result says why. By default Agmen tells you when the turn your message starts is over. A child whose session ended is started again, resuming its conversation.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -525,6 +525,14 @@ public static class McpTools
             _ => false,
         };
     }
+
+    /// <summary>Why a session can't call a tool that <see cref="Allowed"/> turned down.</summary>
+    public static string Refusal(string role, string tool) =>
+        !Names.Contains(tool) ? $"Agmen has no tool called '{tool}'."
+        : role == "tab" && PrimaryOnly.Contains(tool) ? $"'{tool}' is only for the primary session."
+        : role != "none" && tool == "spawn_child"
+            ? "Your step may not start sessions of its own. The user sets that in the Workflow tab. Use ask_node if you have helpers."
+        : $"'{tool}' isn't available to this session.";
 
     public static string InstructionsFor(string role, Features? features = null) => role switch
     {

@@ -12,9 +12,9 @@ using Agmen.Services;
 namespace Agmen.Control;
 
 /// <summary>
-/// The local pipe between the running Agmen and the MCP server process that Claude
-/// Code starts for the primary session. Each call is one connection carrying one JSON
-/// request line and one JSON response line. Only the signed-in user's processes can connect.
+/// The local pipe between the running Agmen and the processes agent CLIs start in its tabs: the
+/// MCP server and the hook commands. Each call is one connection carrying one JSON request
+/// line and one JSON response line. Only the signed-in user's processes can connect.
 /// </summary>
 public static class ControlChannel
 {
@@ -48,11 +48,12 @@ public static class ControlChannel
 
     // A provider's global MCP config can override its inherited AGMEN_INSTANCE. Use the
     // actual parent host even when different workspace windows run the same executable.
-    internal static async Task<JsonObject> CallHostAsync(string tool, JsonObject args, TimeSpan timeout)
+    internal static async Task<JsonObject> CallHostAsync(string tool, JsonObject args, TimeSpan timeout, CancellationToken token = default)
     {
         var chain = ProcessTree.Ancestry(Environment.ProcessId);
         var host = NearestHost(chain) ?? throw new IOException("This process is outside an Agmen workspace.");
-        using var cts = new CancellationTokenSource(timeout);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        cts.CancelAfter(timeout);
         NamedPipeClientStream pipe;
         bool legacy = false;
         try
