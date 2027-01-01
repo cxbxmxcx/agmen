@@ -34,8 +34,9 @@ internal static class InspectChecks
             """{"type":"attachment","attachment":{"type":"instructions","files":[{"path":"C:\\p\\CLAUDE.md","type":"Project","content":"rules"}]}}""",
             """{"type":"user","timestamp":"2026-12-18T10:00:00Z","message":{"role":"user","content":"Fix the bug"}}""",
             """{"type":"assistant","message":{"id":"m1","model":"claude-opus-5-5","content":[{"type":"thinking","thinking":"hmm"}],"usage":{"input_tokens":2,"cache_read_input_tokens":1000,"cache_creation_input_tokens":8,"output_tokens":5}}}""",
-            """{"type":"assistant","message":{"id":"m1","model":"claude-opus-5-5","content":[{"type":"tool_use","name":"Bash","input":{"command":"ls"}}],"usage":{"input_tokens":2,"cache_read_input_tokens":1000,"cache_creation_input_tokens":8,"output_tokens":5}}}""",
-            $$$"""{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"{{{big}}}"}]}}""",
+            """{"type":"assistant","message":{"id":"m1","model":"claude-opus-5-5","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}},{"type":"tool_use","id":"t2","name":"Read","input":{}}],"usage":{"input_tokens":2,"cache_read_input_tokens":1000,"cache_creation_input_tokens":8,"output_tokens":5}}}""",
+            $$$"""{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"{{{big}}}"}]}}""",
+            """{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"a file"}]}}""",
             """{"type":"assistant","isSidechain":true,"message":{"id":"sub","content":[{"type":"text","text":"a subagent's"}],"usage":{"input_tokens":9999}}}""",
             """{"type":"system","subtype":"compact_boundary"}""",
             """{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"Earlier we fixed things."}}""",
@@ -46,12 +47,12 @@ internal static class InspectChecks
         Check(s.Deferred.SetEquals(["WebSearch", "Monitor"]) && s.LoadedFiles.Contains(@"C:\p\CLAUDE.md"), "Claude: deferred tools and loaded files");
         Check(s.Usage.Count == 2 && s.Usage[0].Context == 1010 && s.ContextNow == 3001, "Claude: one usage per message, from all its input");
         Check(!s.Entries.Any(e => e.Text.Contains("subagent")) && s.Turns == 1, "Claude: a subagent's records aren't the session's");
-        var result = s.Entries.Single(e => e.Kind == EntryKind.ToolResult);
+        var result = s.Entries.First(e => e.Kind == EntryKind.ToolResult);
         Check(result.Chars == 150_000 && result.Counted == 100_000 && result.Text.Length < 30_000, "Claude: a long result is kept short and counted as the model sees it");
         Check(s.Compactions == 1 && s.Entries[s.InContextFrom].Kind == EntryKind.Summary && s.Entries.Skip(s.InContextFrom).All(e => e.Kind != EntryKind.ToolResult), "Claude: only what follows a compaction is in the context");
         var parts = s.Breakdown();
         Check(parts.Count == 8 && Math.Abs(parts.Sum(p => p.Tokens) - 3001) <= 8 && parts.Single(p => p.Name == "Tool results").Tokens == 0, "Claude: the parts add up to the agent's count");
-        Check(s.ToolCalls().Single() is ("Bash", 1, 150_000), "Claude: tool calls are counted with what they returned");
+        Check(s.ToolCalls().SequenceEqual([("Bash", 1, 150_000L), ("Read", 1, 6L)]), "Claude: each of two calls made together counts with its own result");
     }
 
     private static void Codex()
@@ -65,8 +66,9 @@ internal static class InspectChecks
             """{"type":"event_msg","payload":{"type":"task_started"}}""",
             """{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Look at this"}]}}""",
             """{"type":"response_item","payload":{"type":"additional_tools","tools":[{"type":"namespace","name":"functions","tools":[{"type":"custom","name":"exec","description":"Run code"}]},{"type":"namespace","name":"mcp__agmen__","tools":[{"name":"whoami","description":"Who"}]}]}}""",
-            """{"type":"response_item","payload":{"type":"function_call","name":"exec","arguments":"{}"}}""",
-            $$$"""{"type":"response_item","payload":{"type":"function_call_output","output":[{"type":"input_text","text":"{{{new string('t', 50_000)}}}"},{"type":"input_image","image_url":"{{{image}}}"}]}}""",
+            """{"type":"response_item","payload":{"type":"function_call","call_id":"c1","name":"exec","arguments":"{}"}}""",
+            """{"type":"response_item","payload":{"type":"function_call","call_id":"c2","name":"whoami","arguments":"{}"}}""",
+            $$$"""{"type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":[{"type":"input_text","text":"{{{new string('t', 50_000)}}}"},{"type":"input_image","image_url":"{{{image}}}"}]}}""",
             """{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":500},"last_token_usage":{"input_tokens":400,"output_tokens":100},"model_context_window":258000}}}""",
             """{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":500},"last_token_usage":{"input_tokens":400,"output_tokens":100},"model_context_window":258000}}}""",
             """{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Seen."}]}}""",
@@ -78,6 +80,7 @@ internal static class InspectChecks
         Check(s.Tools.Select(t => (t.Name, t.Group)).SequenceEqual([("exec", "built-in"), ("whoami", "agmen")]), "Codex: tools in namespaces, by server");
         var output = s.Entries.Single(e => e.Kind == EntryKind.ToolResult);
         Check(output.Counted == 40_000 + SessionInspection.ImageChars && !output.Text.Contains("AAAA"), "Codex: an image counts once and output is cut where Codex cuts it");
+        Check(s.ToolCalls() is [("exec", 1, > 50_000), ("whoami", 1, 0)], "Codex: a result goes with its own call, not the latest");
         Check(s.Entries.Any(e => e.Kind == EntryKind.Added && e.Name == "environment_context") && s.Entries.Any(e => e is { Kind: EntryKind.Added, Name: "developer instructions" }), "Codex: what it adds to the conversation is told apart");
         var kept = s.Entries.Skip(s.InContextFrom).ToList();
         Check(s.Compactions == 1 && kept.Count == 2 && kept[1].Text == "Summary so far", "Codex: after a compaction, the context is what replaced it");
@@ -87,13 +90,16 @@ internal static class InspectChecks
     {
         var s = Lines(AgentKind.Antigravity,
             """{"type":"USER_INPUT","created_at":"2026-12-15T16:27:07Z","content":"<USER_REQUEST>\nReview it\n</USER_REQUEST>\n<ADDITIONAL_METADATA>time</ADDITIONAL_METADATA>"}""",
-            """{"type":"PLANNER_RESPONSE","model":"gemini-4","input_tokens":3000,"cache_read_tokens":5000,"output_tokens":40,"thinking":"plan","tool_calls":[{"name":"read_file","args":{"path":"a"}}]}""",
+            """{"type":"PLANNER_RESPONSE","model":"gemini-4","input_tokens":3000,"cache_read_tokens":5000,"output_tokens":40,"thinking":"plan","tool_calls":[{"name":"read_file","args":{"path":"a"}},{"name":"run_command","args":{}}]}""",
             """{"type":"GENERIC","content":"file text"}""",
+            """{"type":"SYSTEM_MESSAGE","source":"SYSTEM","content":"a reminder"}""",
+            """{"type":"GENERIC","content":"ok"}""",
             """{"type":"PLANNER_RESPONSE","model":"gemini-4","input_tokens":100,"cache_read_tokens":8000,"output_tokens":20,"content":"It's fine."}""");
         s.Tools.Add(new InspectTool("search", "elevenlabs", 400_000, ""));
         Check(s is { Model: "gemini-4", Turns: 1, ContextNow: 8100 } && s.Usage.Count == 2, "Antigravity: its input counts with what it read from the cache");
-        Check(s.Entries.Select(e => e.Kind).SequenceEqual([EntryKind.User, EntryKind.Added, EntryKind.Thinking, EntryKind.ToolCall, EntryKind.ToolResult, EntryKind.Assistant]) && s.Entries[0].Text == "Review it",
-            "Antigravity: the user's words apart from what it adds");
+        Check(s.Entries.Select(e => e.Kind).SequenceEqual([EntryKind.User, EntryKind.Added, EntryKind.Thinking, EntryKind.ToolCall, EntryKind.ToolCall, EntryKind.ToolResult, EntryKind.Added, EntryKind.ToolResult, EntryKind.Assistant])
+            && s.Entries[0].Text == "Review it", "Antigravity: the user's words apart from what it adds");
+        Check(s.ToolCalls().SequenceEqual([("read_file", 1, 9L), ("run_command", 1, 2L)]), "Antigravity: its results come in the order of its calls");
         Check(!s.ToolsInContext && s.Breakdown().Single(p => p.Name == "Tool definitions").Chars == 0, "Antigravity: MCP tool definitions stay out of its context");
     }
 

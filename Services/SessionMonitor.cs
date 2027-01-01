@@ -251,6 +251,7 @@ public sealed class SessionMonitor
 
         info.OutputTokens = state.OutputTokens;
         info.ContextTokens = state.ContextTokens;
+        info.ContextWindow = Agents.ClaudeContext.Window(state.Model, info.Version, state.ContextTokens);
         info.InputTokens = state.InputTokens;
         info.CachedTokens = state.CachedTokens;
         info.Model = state.Model;
@@ -349,6 +350,12 @@ public sealed class SessionMonitor
         var root = doc.RootElement;
         if (!root.TryGetProperty("message", out var msg)) return;
         if (!msg.TryGetProperty("usage", out var usage)) return;
+        if (root.TryGetProperty("timestamp", out var ts) && ts.ValueKind == JsonValueKind.String
+            && DateTimeOffset.TryParse(ts.GetString(), out var when))
+            state.LastActivity = when;
+        // Claude Code writes its own notices, such as an API error, as replies of a made-up model that used nothing.
+        var model = msg.TryGetProperty("model", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null;
+        if (model == "<synthetic>") return;
 
         long input = GetLong(usage, "input_tokens");
         long cacheCreate = GetLong(usage, "cache_creation_input_tokens");
@@ -365,13 +372,9 @@ public sealed class SessionMonitor
         // The most recent request's total input approximates current context size.
         state.ContextTokens = input + cacheCreate + cacheRead;
 
-        if (msg.TryGetProperty("model", out var m) && m.ValueKind == JsonValueKind.String)
-            state.Model = m.GetString();
+        state.Model = model ?? state.Model;
         if (root.TryGetProperty("slug", out var s) && s.ValueKind == JsonValueKind.String)
             state.Slug = s.GetString();
-        if (root.TryGetProperty("timestamp", out var ts) && ts.ValueKind == JsonValueKind.String
-            && DateTimeOffset.TryParse(ts.GetString(), out var when))
-            state.LastActivity = when;
     }
 
     private static long GetLong(JsonElement e, string name) =>

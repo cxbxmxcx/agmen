@@ -628,12 +628,8 @@ public sealed partial class Orchestrator
         if (t.Tab is { HasCategory: true } colored) o["color"] = ColorName(colored.Category);
         if (t.Tab is { HasNote: true } noted) o["summary"] = noted.Note;
         if (info?.LastActivity is { } last) o["last_activity"] = When(last.LocalDateTime);
-        if (info is { ContextTokens: > 0 })
-        {
-            long limit = info.ContextWindow > 0 ? info.ContextWindow
-                : info.Model?.Contains("[1m]", StringComparison.OrdinalIgnoreCase) == true ? 1_000_000 : 200_000;
-            o["context_used"] = $"{Math.Min(100, info.ContextTokens * 100 / limit)}%";
-        }
+        if (info is { ContextTokens: > 0, ContextWindow: > 0 })
+            o["context_used"] = $"{Math.Min(100, info.ContextTokens * 100 / info.ContextWindow)}%";
         if (!string.IsNullOrEmpty(info?.Model)) o["model"] = info.Model;
         if (t.Tab is { HasQueued: true } queued)
         {

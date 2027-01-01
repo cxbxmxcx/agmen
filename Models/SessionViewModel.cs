@@ -123,15 +123,7 @@ public sealed class SessionViewModel : INotifyPropertyChanged
 
     private long _outputScale = 1;
 
-    /// <summary>
-    /// The window the agent reported, if any. Otherwise 1M-context Claude models advertise it in
-    /// the model id, and everything else is taken as 200k.
-    /// </summary>
-    private long ContextLimit =>
-        _info.ContextWindow > 0 ? _info.ContextWindow
-        : _info.Model?.Contains("[1m]", StringComparison.OrdinalIgnoreCase) == true ? 1_000_000 : 200_000;
-
-    public double ContextPercent => Math.Min(100.0, _info.ContextTokens * 100.0 / ContextLimit);
+    public double ContextPercent => _info.ContextWindow > 0 ? Math.Min(100.0, _info.ContextTokens * 100.0 / _info.ContextWindow) : 0;
     public double OutputPercent => Math.Min(100.0, _info.OutputTokens * 100.0 / _outputScale);
 
     public Brush CtxBarBrush => ContextPercent switch
@@ -143,8 +135,12 @@ public sealed class SessionViewModel : INotifyPropertyChanged
 
     public Brush OutBarBrush => BarBlue;
 
-    public string CtxBarTooltip =>
-        $"context: {FormatTokens(_info.ContextTokens)} of {FormatTokens(ContextLimit)} ({ContextPercent:0}% full)";
+    public string CtxBarTooltip => _info switch
+    {
+        { ContextTokens: 0 } => "context: the agent hasn't recorded its size",
+        { ContextWindow: 0 } => $"context: {FormatTokens(_info.ContextTokens)}",
+        _ => $"context: {FormatTokens(_info.ContextTokens)} of {FormatTokens(_info.ContextWindow)} ({ContextPercent:0}% full)",
+    };
     public string OutBarTooltip =>
         $"output tokens generated: {FormatTokens(_info.OutputTokens)} (bar is relative to your largest session)";
 

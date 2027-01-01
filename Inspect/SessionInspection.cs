@@ -91,6 +91,7 @@ public sealed class SessionInspection
                 using var stream = new FileStream(transcript, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 s.ReadLines(stream, cancel);
                 s.Done();
+                if (agent == AgentKind.Claude && s.ContextNow > 0) s.ContextWindow = ClaudeContext.Window(s.Model, s.Version, s.ContextNow);
             }
             else s.Problem = transcript is null ? "The agent hasn't recorded this conversation yet: it writes its transcript after the first message."
                 : $"The transcript isn't there any more: {transcript}";
@@ -193,7 +194,7 @@ public sealed class SessionInspection
                             break;
                         case "tool_result":
                             var result = ResultText(b);
-                            Add(EntryKind.ToolResult, at, null, result, Images(result));
+                            Add(EntryKind.ToolResult, at, _calls.GetValueOrDefault(Str(b, "tool_use_id") ?? ""), result, Images(result));
                             break;
                         case "image":
                             Add(EntryKind.User, at, "image", "[image]", 1);
@@ -215,7 +216,7 @@ public sealed class SessionInspection
                         case "thinking": Add(EntryKind.Thinking, at, null, Str(b, "thinking") ?? ""); break;
                         case "redacted_thinking": Add(EntryKind.Thinking, at, "redacted", ""); break;
                         case "tool_use":
-                            Add(EntryKind.ToolCall, at, Str(b, "name"), b.TryGetProperty("input", out var input) ? input.GetRawText() : "");
+                            Call(Str(b, "id"), Str(b, "name"), at, b.TryGetProperty("input", out var input) ? input.GetRawText() : "");
                             break;
                     }
                 return;
@@ -361,11 +362,11 @@ public sealed class SessionInspection
                 Entries.Add(new InspectEntry(EntryKind.Thinking, at, summary.Length == 0 ? "encrypted" : null, size, size, Keep(summary)));
                 return;
             case "function_call" or "custom_tool_call" or "local_shell_call" or "web_search_call":
-                Add(EntryKind.ToolCall, at, Str(p, "name") ?? Str(p, "type"), Str(p, "arguments") ?? Str(p, "input") ?? (p.TryGetProperty("action", out var action) ? action.GetRawText() : ""));
+                Call(Str(p, "call_id"), Str(p, "name") ?? Str(p, "type"), at, Str(p, "arguments") ?? Str(p, "input") ?? (p.TryGetProperty("action", out var action) ? action.GetRawText() : ""));
                 return;
             case "function_call_output" or "custom_tool_call_output":
                 var (output, images) = OutputOf(p);
-                Add(EntryKind.ToolResult, at, null, output, images);
+                Add(EntryKind.ToolResult, at, _calls.GetValueOrDefault(Str(p, "call_id") ?? ""), output, images);
                 return;
             case "additional_tools" when p.TryGetProperty("tools", out var tools):
                 Tools.Clear();
@@ -423,16 +424,25 @@ public sealed class SessionInspection
                 if (context > 0) Usage.Add(new InspectUsage(at, context, Long(r, "output_tokens")));
                 if (Str(r, "thinking") is { Length: > 0 } thinking) Add(EntryKind.Thinking, at, null, thinking);
                 if (content.Length > 0) Add(EntryKind.Assistant, at, null, content);
+                _waiting.Clear();
                 if (r.TryGetProperty("tool_calls", out var calls) && calls.ValueKind == JsonValueKind.Array)
                     foreach (var call in calls.EnumerateArray())
-                        Add(EntryKind.ToolCall, at, Str(call, "name"), call.TryGetProperty("args", out var args) ? args.GetRawText() : "");
+                    {
+                        Call(null, Str(call, "name"), at, call.TryGetProperty("args", out var args) ? args.GetRawText() : "");
+                        _waiting.Enqueue(Str(call, "name"));
+                    }
                 return;
             case "CHECKPOINT" or "CONVERSATION_HISTORY" or "COMPACTION":
                 Compact();
                 if (content.Length > 0) Add(EntryKind.Summary, at, "Summary of the earlier conversation", content);
                 return;
+            case "SYSTEM_MESSAGE":
+                if (content.Length > 0) Add(EntryKind.Added, at, "added by Antigravity", content);
+                return;
             default:
-                if (content.Length > 0) Add(EntryKind.ToolResult, at, Str(r, "type")?.ToLowerInvariant(), content);
+                // Antigravity writes a request's results in the order of its calls.
+                var tool = _waiting.TryDequeue(out var called) ? called : null;
+                if (content.Length > 0) Add(EntryKind.ToolResult, at, tool ?? Str(r, "type")?.ToLowerInvariant(), content);
                 return;
         }
     }
@@ -591,20 +601,10 @@ public sealed class SessionInspection
     public List<(string Name, int Calls, long ResultChars)> ToolCalls()
     {
         var calls = new Dictionary<string, (int Calls, long Result)>(StringComparer.Ordinal);
-        string? last = null;
-        foreach (var e in Entries)
+        foreach (var e in Entries.Where(e => e is { Kind: EntryKind.ToolCall or EntryKind.ToolResult, Name: not null }))
         {
-            if (e.Kind == EntryKind.ToolCall)
-            {
-                last = e.Name ?? "?";
-                var c = calls.GetValueOrDefault(last);
-                calls[last] = (c.Calls + 1, c.Result);
-            }
-            else if (e.Kind == EntryKind.ToolResult && last is not null)
-            {
-                var c = calls[last];
-                calls[last] = (c.Calls, c.Result + e.Chars);
-            }
+            var c = calls.GetValueOrDefault(e.Name!);
+            calls[e.Name!] = e.Kind == EntryKind.ToolCall ? (c.Calls + 1, c.Result) : (c.Calls, c.Result + e.Chars);
         }
         return calls.Select(kv => (kv.Key, kv.Value.Calls, kv.Value.Result)).OrderByDescending(x => x.Calls).ThenBy(x => x.Key).ToList();
     }
@@ -615,6 +615,16 @@ public sealed class SessionInspection
     {
         Compactions++;
         InContextFrom = Entries.Count;
+    }
+
+    /// <summary>The tool of each call by the call's id, and Antigravity's calls that have no result yet: a result goes with its own call.</summary>
+    private readonly Dictionary<string, string?> _calls = new(StringComparer.Ordinal);
+    private readonly Queue<string?> _waiting = new();
+
+    private void Call(string? id, string? tool, DateTimeOffset? at, string arguments)
+    {
+        if (id is not null) _calls[id] = tool;
+        Add(EntryKind.ToolCall, at, tool ?? "?", arguments);
     }
 
     private void Add(EntryKind kind, DateTimeOffset? at, string? name, string text, int images = 0)

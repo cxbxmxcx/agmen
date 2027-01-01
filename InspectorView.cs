@@ -155,6 +155,12 @@ public sealed class InspectorView : UserControl
         if (_tab is null) { _body.Child = null; return; }
         _title.Text = $"{_tab.Title}  ·  {AgentProfiles.DisplayName(_tab.Agent)}";
         if (_data is null) { _body.Child = Page(Text("Reading the session's files…", dim: true)); return; }
+        // Without a transcript there is only what its files say; the other pages say why they are empty.
+        if (_data is { Entries.Count: 0, Problem: { } problem } && (_section is Context or Conversation or Prompt || _section == Tools && _data.Tools.Count == 0))
+        {
+            _body.Child = Page(Text(problem, color: Res("AccentBusy")));
+            return;
+        }
         _body.Child = _section switch
         {
             Context => ContextPage(_data),
