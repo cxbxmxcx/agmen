@@ -49,6 +49,45 @@ internal static class PromptInput
         return true;
     }
 
+    /// <summary>
+    /// Whether what a terminal sends to the agent for the user holds text, and not only keys such as
+    /// arrows, mouse reports and answers to what the agent asked the terminal. Text comes as itself or,
+    /// in the mode Codex uses, as Windows key records: ESC [ key ; scan ; character ; down ; modifiers ; count _
+    /// </summary>
+    internal static bool HoldsText(ReadOnlySpan<char> sent)
+    {
+        for (int i = 0; i < sent.Length; i++)
+        {
+            if (sent[i] != '\x1b')
+            {
+                if (IsText(sent[i])) return true;
+                continue;
+            }
+            if (++i == sent.Length) return false;
+            if (sent[i] == '[')
+            {
+                int start = ++i;
+                while (i < sent.Length && sent[i] is < '@' or > '~') i++;
+                if (i >= sent.Length) return false;
+                if (sent[i] == '_' && IsTextKey(sent[start..i].ToString())) return true;
+                if (sent[i] == 'M' && i == start) i += 3;   // a mouse report of the old kind: three more characters
+            }
+            else if (sent[i] is ']' or 'P' or '_' or '^' or 'X')   // an answer, up to BEL or ESC \
+                while (++i < sent.Length && sent[i] != '\a' && !(sent[i] == '\\' && sent[i - 1] == '\x1b')) { }
+            else if (sent[i] == 'O') i++;
+            // Anything else is a key pressed with Alt.
+        }
+        return false;
+    }
+
+    private static bool IsTextKey(string record)
+    {
+        var fields = record.Split(';');
+        return fields.Length > 3 && fields[3] == "1" && int.TryParse(fields[2], out int character) && IsText((char)character);
+    }
+
+    private static bool IsText(char c) => c >= ' ' && c != '\x7f';
+
     /// <summary>A rule across the terminal. A named session's name sits in the top one: "──── name ─".</summary>
     private static bool IsRule(string row)
     {

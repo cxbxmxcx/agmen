@@ -72,6 +72,7 @@ internal static class TerminalReaderChecks
                     }
                     read[hwnd] = await Task.Run(() => ((TextPattern)AutomationElement.FromHandle(hwnd).GetCurrentPattern(TextPattern.Pattern)).DocumentRange);
                 }
+                if (round == 0) await DraftWithoutKeys(open[0].Tab, open[0].Window);
                 foreach (var (tab, _, _) in open)
                 {
                     tab.ReleaseTerminal();
@@ -145,6 +146,23 @@ internal static class TerminalReaderChecks
         if (!condition) throw new InvalidOperationException(message);
     }
 
+    /// <summary>Text that arrives without a key press, as from dictation, is a draft like any other.</summary>
+    private static async Task DraftWithoutKeys(HostedTab tab, IntPtr window)
+    {
+        const uint character = 0x102;
+        var drafts = typeof(HostedTab).GetField("_userDraft", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        PostMessage(window, character, '\b', 1);
+        await Task.Delay(100);
+        Check(drafts.GetValue(tab) is false, "A Backspace in an empty prompt became a draft.");
+        PostMessage(window, character, 'd', 1);
+        await Until(() => drafts.GetValue(tab) is true, "the draft that was dictated");
+        tab.NoteUserKey(clearsInput: true);
+        tab.Terminal!.ConPTYTerm.WriteToTerm("typed by Agmen");
+        await Task.Delay(100);
+        Check(drafts.GetValue(tab) is false, "What Agmen types itself became the user's draft.");
+    }
+
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, nint wide, nint large);
     [DllImport("kernel32.dll")] private static extern IntPtr GetStdHandle(int stream);
     [DllImport("kernel32.dll")] private static extern bool SetStdHandle(int stream, IntPtr handle);
 

@@ -41,7 +41,16 @@ internal static class PromptInputChecks
         var empty = Box(">" + Nbsp).Split('\n');
         foreach (var agent in new[] { AgentKind.Codex, AgentKind.Antigravity })
             Check(PromptInput.IsEmpty(agent, empty) is null, $"{agent}'s screen isn't read as Claude Code's");
+
+        // What terminals were seen to send: in Claude Code's, then in Codex's.
+        foreach (var text in new[] { "a", "é", " ", "😀", "\x1b[200~two\rlines\x1b[201~", "\x1b[Dx", "\x1b[65;0;97;1;0;1_", "\x1b[65535;0;233;1;0;1_", "\x1b[37;75;0;0;256;1_\x1b[32;0;32;1;0;1_" })
+            Check(PromptInput.HoldsText(text), $"{Shown(text)} holds text");
+        foreach (var keys in new[] { "", "\r", "\t", "\b", "\x7f", "\x1b", "\x1b[D", "\x1bOP", "\x1b[27u", "\x1b[1;5C", "\u001bb", "\x1b[37;75;0;1;256;1_", "\x1b[88;45;120;0;0;1_", "\x1b[13;28;13;1;0;1_", "\x1b[8;14;8;1;0;1_",
+            "\x1b[<0;12;30M", "\x1b[M !!", "\x1b[I", "\x1b[24;80R", "\x1b[?61;4;6c", "\x1b[?2026;2$y", "\x1b]11;rgb:0c0c/0c0c/0c0c\x1b\\", "\x1b]10;rgb:cccc/cccc/cccc\x07", "\x1bP>|Terminal 1.25\x1b\\", "\x1b[", "\x1b]11;rgb" })
+            Check(!PromptInput.HoldsText(keys), $"{Shown(keys)} holds no text");
     }
+
+    private static string Shown(string sent) => string.Concat(sent.Select(c => c < ' ' || c == '\x7f' ? $"<{(int)c:x2}>" : c.ToString()));
 
     private static string Box(params string[] input) => string.Join("\n", [Rule, .. input, Rule]);
 

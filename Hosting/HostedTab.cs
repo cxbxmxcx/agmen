@@ -232,6 +232,13 @@ public sealed class HostedTab : INotifyPropertyChanged
         ctl.Theme = Campbell;
         // What a terminal still writes as it closes says nothing about the one after it.
         ctl.ConPTYTerm.InterceptOutputToUITerminal = (ref Span<char> output) => { if (Terminal == ctl) WatchOutput(ref output); };
+        // Dictation, the emoji panel and a right-click paste put text in the prompt without a key press.
+        ctl.ConPTYTerm.InterceptInputToTermApp = (ref Span<char> sent) =>
+        {
+            if (Terminal != ctl || !PromptInput.HoldsText(sent)) return;
+            if (ctl.Dispatcher.CheckAccess()) NoteUserKey(clearsInput: false);
+            else ctl.Dispatcher.InvokeAsync(() => { if (Terminal == ctl) NoteUserKey(clearsInput: false); });
+        };
         // The library starts two output readers and keeps whichever runs first. When its start
         // thread wins, that thread never gets to close the console host, so every ended session
         // left an OpenConsole.exe behind. Hold the start thread until the terminal's reader runs,
@@ -954,8 +961,8 @@ public sealed class HostedTab : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// The user pressed a key that reached this terminal. Anything but Enter and the modifiers
-    /// may leave text in the prompt; Ctrl+C clears it. So does Enter, except after a backslash in
+    /// The user pressed a key that reached this terminal, or put text in it another way. Anything but
+    /// Enter and the modifiers may leave text in the prompt; Ctrl+C clears it. So does Enter, except after a backslash in
     /// Claude Code, where it adds a line: there <see cref="CheckDraft"/> looks at the prompt itself.
     /// </summary>
     public void NoteUserKey(bool clearsInput, bool submitted = false)
